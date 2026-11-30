@@ -60,6 +60,8 @@ export function DevicesPage() {
     sessionIdleTimeoutSeconds,
     updateDeviceIdleTimeout,
     updateSessionIdleTimeout,
+    idleTimeoutDisabled,
+    setIdleTimeoutDisabled,
   } = useSession();
   const queryClient = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -79,6 +81,7 @@ export function DevicesPage() {
   const [idleBusy, setIdleBusy] = useState(false);
   const [idleMessage, setIdleMessage] = useState<string | null>(null);
   const [idleError, setIdleError] = useState<string | null>(null);
+  const [adminIdleBusy, setAdminIdleBusy] = useState(false);
   const [sessionOverrideEnabled, setSessionOverrideEnabled] = useState(
     sessionIdleTimeoutSeconds !== null,
   );
@@ -200,6 +203,34 @@ export function DevicesPage() {
       );
     } finally {
       setIdleBusy(false);
+    }
+  }
+
+  /** 관리자 전용: 현재 기기의 무활동 자동 로그아웃을 해제/복원한다. */
+  async function toggleAdminIdleTimeout(disabled: boolean): Promise<void> {
+    if (!session) return;
+    setAdminIdleBusy(true);
+    setIdleError(null);
+    setIdleMessage(null);
+    try {
+      await api(`/api/admin/devices/${session.deviceId}/idle-timeout`, {
+        method: "PUT",
+        body: { disabled },
+      });
+      setIdleTimeoutDisabled(disabled);
+      setIdleMessage(
+        disabled
+          ? t("devices.idleAdminDisabled")
+          : t("devices.idleAdminEnabled"),
+      );
+    } catch (error) {
+      setIdleError(
+        error instanceof ApiError
+          ? error.message
+          : "관리자 자동 로그아웃 설정을 변경하지 못했습니다.",
+      );
+    } finally {
+      setAdminIdleBusy(false);
     }
   }
 
@@ -594,18 +625,42 @@ export function DevicesPage() {
               </p>
             </div>
             <span className="shrink-0 text-[11px] text-zinc-500">
-              {t("devices.idleCurrent", { label: idleTimeoutLabel(idleTimeoutSeconds) })}
+              {idleTimeoutDisabled
+                ? t("devices.idleDisabledStatus")
+                : t("devices.idleCurrent", { label: idleTimeoutLabel(idleTimeoutSeconds) })}
             </span>
           </div>
 
           <div className="mt-4 space-y-3">
+            {session?.user.isAdmin ? (
+              <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-400"
+                  checked={idleTimeoutDisabled}
+                  disabled={adminIdleBusy}
+                  onChange={(event) => void toggleAdminIdleTimeout(event.target.checked)}
+                />
+                <span>
+                  {t("devices.idleAdminToggle")}
+                  <span className="mt-0.5 block text-xs text-amber-800">
+                    {t("devices.idleAdminToggleNote")}
+                  </span>
+                </span>
+              </label>
+            ) : null}
+
+            {!session?.user.isAdmin && idleTimeoutDisabled ? (
+              <Alert>{t("devices.idleAdminDisabledNotice")}</Alert>
+            ) : null}
+
             <div className="space-y-1.5">
               <Label htmlFor="device-idle-timeout">{t("devices.idleDeviceLabel")}</Label>
               <select
                 id="device-idle-timeout"
                 className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100 disabled:opacity-50"
                 value={deviceIdleTimeoutSeconds}
-                disabled={idleBusy}
+                disabled={idleBusy || idleTimeoutDisabled}
                 onChange={(event) => void changeDeviceIdleTimeout(Number(event.target.value))}
               >
                 {timeoutOptions.map((option) => (
@@ -624,7 +679,7 @@ export function DevicesPage() {
                 type="checkbox"
                 className="h-4 w-4 rounded border-zinc-300 text-accent-600 focus:ring-accent-400"
                 checked={sessionOverrideEnabled}
-                disabled={idleBusy}
+                disabled={idleBusy || idleTimeoutDisabled}
                 onChange={(event) => void toggleSessionOverride(event.target.checked)}
               />
               {t("devices.idleUseSession")}
@@ -637,7 +692,7 @@ export function DevicesPage() {
                   id="session-idle-timeout"
                   className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-accent-400 focus:outline-none focus:ring-2 focus:ring-accent-100 disabled:opacity-50"
                   value={sessionIdleTimeoutSeconds ?? idleTimeoutSeconds}
-                  disabled={idleBusy}
+                  disabled={idleBusy || idleTimeoutDisabled}
                   onChange={(event) =>
                     void changeSessionIdleTimeout(Number(event.target.value))
                   }

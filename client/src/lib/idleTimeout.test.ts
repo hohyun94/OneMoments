@@ -6,6 +6,7 @@ import {
   MIN_IDLE_TIMEOUT_SECONDS,
   clampIdleTimeoutSeconds,
   effectiveIdleTimeoutSeconds,
+  idleTimeoutDelayMs,
   idleTimeoutLabel,
 } from "./idleTimeout.ts";
 
@@ -32,5 +33,10 @@ describe("idle timeout policy", () => {
     expect(idleTimeoutLabel(300)).toBe("5분");
     expect(idleTimeoutLabel(1800)).toBe("30분");
     expect(idleTimeoutLabel(90)).toBe("90초");
+  });
+
+  it("does not create a timer when an administrator disabled auto logout", () => {
+    expect(idleTimeoutDelayMs(300, false)).toBe(300_000);
+    expect(idleTimeoutDelayMs(300, true)).toBeNull();
   });
 });

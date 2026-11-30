@@ -52,6 +52,22 @@ export function AdminDeviceSessionsPanel({
     },
   });
 
+  const idleTimeout = useMutation({
+    mutationFn: (disabled: boolean) =>
+      api<{ device: AdminDeviceSessions["device"]; changed: boolean }>(
+        `/api/admin/devices/${deviceId}/idle-timeout`,
+        { method: "PUT", body: { disabled } },
+      ),
+    onSuccess: (result) => {
+      setNotice(
+        result.device.idleTimeoutDisabled
+          ? t("admin.sessions.idleDisabledNotice")
+          : t("admin.sessions.idleEnabledNotice"),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["admin"] });
+    },
+  });
+
   if (sessionsQuery.isLoading) {
     return (
       <Card className="p-4">
@@ -93,11 +109,28 @@ export function AdminDeviceSessionsPanel({
               total: data.sessions.length,
             })}
             {data.device.revokedAt ? t("admin.sessions.deviceRevoked") : ""}
+            {data.device.idleTimeoutDisabled
+              ? t("admin.sessions.idleDisabledStatus")
+              : ""}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={onClose}>
           {t("admin.close")}
         </Button>
+        {data.device.revokedAt ? null : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => idleTimeout.mutate(!data.device.idleTimeoutDisabled)}
+            disabled={idleTimeout.isPending}
+          >
+            {idleTimeout.isPending
+              ? t("admin.sessions.idleSaving")
+              : data.device.idleTimeoutDisabled
+                ? t("admin.sessions.idleEnable")
+                : t("admin.sessions.idleDisable")}
+          </Button>
+        )}
         {data.device.revokedAt ? null : (
           <Button
             variant="destructive"
@@ -119,6 +152,11 @@ export function AdminDeviceSessionsPanel({
       {revoke.isError ? (
         <div className="mt-3">
           <Alert variant="error">{t(errorMessage(revoke.error))}</Alert>
+        </div>
+      ) : null}
+      {idleTimeout.isError ? (
+        <div className="mt-3">
+          <Alert variant="error">{errorMessage(idleTimeout.error)}</Alert>
         </div>
       ) : null}
 

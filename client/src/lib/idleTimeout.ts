@@ -28,6 +28,12 @@ export function effectiveIdleTimeoutSeconds(
   return sessionSeconds ?? deviceSeconds;
 }
 
+/** 무활동 타이머 지연(ms). 관리자 해제(disabled)면 null 로 타이머를 만들지 않는다. */
+export function idleTimeoutDelayMs(seconds: number, disabled: boolean): number | null {
+  if (disabled) return null;
+  return seconds * 1000;
+}
+
 export function idleTimeoutLabel(seconds: number): string {
   if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60}분`;
   return `${seconds}초`;

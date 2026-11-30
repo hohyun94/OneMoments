@@ -36,6 +36,8 @@ export interface Device {
   revokedAt?: string | null;
   /** 기기 기본 무활동 로그아웃(초). 공개 기기 응답에는 포함되지 않는다. */
   idleTimeoutSeconds?: number;
+  /** 관리자 전용: 이 기기의 자동 로그아웃 해제 여부. */
+  idleTimeoutDisabled?: boolean;
 }
 
 export interface ConversationSummary {
@@ -186,6 +188,8 @@ export interface AuthResponse {
   expiresAt: string;
   /** 이 기기의 기본 무활동 로그아웃(초). */
   idleTimeoutSeconds?: number;
+  /** 관리자 설정으로 자동 로그아웃이 해제되었는지. */
+  idleTimeoutDisabled?: boolean;
   /** 계정에 저장된 화면 테마. */
   theme: ThemeSettings;
   /** 비밀번호 로그인 가능 여부(Google 전용 계정은 false). */
@@ -203,6 +207,8 @@ export interface MeResponse {
   idleTimeoutSeconds: number;
   /** 이 기기의 기본값(초). */
   deviceIdleTimeoutSeconds: number;
+  /** 관리자 설정으로 자동 로그아웃이 해제되었는지. */
+  idleTimeoutDisabled: boolean;
   /** 이번 로그인에만 적용하는 값(초). null 이면 기기 기본값. */
   sessionIdleTimeoutSeconds: number | null;
   /** 계정에 저장된 화면 테마. */
@@ -254,6 +260,7 @@ export interface AdminDeviceListItem {
   lastSeenAt: string | null;
   revokedAt: string | null;
   activeSessionCount: number;
+  idleTimeoutDisabled: boolean;
 }
 
 export interface AdminDevicePage {
@@ -272,6 +279,7 @@ export interface AdminUserDevice {
   createdAt: string;
   lastSeenAt: string | null;
   revokedAt: string | null;
+  idleTimeoutDisabled: boolean;
 }
 
 export interface AdminUserSession {

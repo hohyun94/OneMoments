@@ -1,0 +1,1 @@
+ALTER TABLE "devices" ADD COLUMN "idle_timeout_disabled" boolean DEFAULT false NOT NULL;

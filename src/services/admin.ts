@@ -181,6 +181,8 @@ export interface AdminDeviceListItem {
   lastSeenAt: string | null;
   revokedAt: string | null;
   activeSessionCount: number;
+  /** 관리자 전용 무활동 자동 로그아웃 해제 여부. */
+  idleTimeoutDisabled: boolean;
 }
 
 export interface AdminDevicePage {
@@ -226,6 +228,7 @@ export async function listAdminDevices(
       createdAt: devices.createdAt,
       lastSeenAt: devices.lastSeenAt,
       revokedAt: devices.revokedAt,
+      idleTimeoutDisabled: devices.idleTimeoutDisabled,
       activeSessionCount:
         sql<number>`(select count(*)::int from sessions s where s.device_id = devices.id and s.expires_at > now())`,
     })
@@ -247,6 +250,7 @@ export async function listAdminDevices(
       lastSeenAt: iso(row.lastSeenAt),
       revokedAt: iso(row.revokedAt),
       activeSessionCount: row.activeSessionCount,
+      idleTimeoutDisabled: row.idleTimeoutDisabled,
     })),
     nextCursor:
       rows.length > input.limit && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
@@ -277,6 +281,7 @@ export async function revokeAdminDevice(
       createdAt: devices.createdAt,
       lastSeenAt: devices.lastSeenAt,
       revokedAt: devices.revokedAt,
+      idleTimeoutDisabled: devices.idleTimeoutDisabled,
       activeSessionCount:
         sql<number>`(select count(*)::int from sessions s where s.device_id = devices.id and s.expires_at > now())`,
     })
@@ -297,6 +302,7 @@ export async function revokeAdminDevice(
         lastSeenAt: iso(target.lastSeenAt),
         revokedAt: iso(target.revokedAt),
         activeSessionCount: target.activeSessionCount,
+        idleTimeoutDisabled: target.idleTimeoutDisabled,
       },
       revoked: false,
     };
@@ -332,8 +338,85 @@ export async function revokeAdminDevice(
       lastSeenAt: iso(target.lastSeenAt),
       revokedAt: iso(revokedAt),
       activeSessionCount: 0,
+      idleTimeoutDisabled: target.idleTimeoutDisabled,
     },
     revoked: true,
+  };
+}
+
+export interface AdminDeviceIdleTimeoutResult {
+  device: AdminDeviceListItem;
+  changed: boolean;
+}
+
+/**
+ * 관리자 전용: 특정 기기의 무활동 자동 로그아웃을 해제/복원한다.
+ * 일반 사용자 API로는 이 값을 바꿀 수 없으며, 모든 변경은 감사 로그에 남긴다.
+ */
+export async function setAdminDeviceIdleTimeout(
+  db: Database,
+  input: {
+    adminUserId: string;
+    adminUsername: string;
+    deviceId: string;
+    disabled: boolean;
+  },
+): Promise<AdminDeviceIdleTimeoutResult> {
+  const [target] = await db
+    .select({
+      id: devices.id,
+      userId: devices.userId,
+      username: users.username,
+      name: devices.name,
+      createdAt: devices.createdAt,
+      lastSeenAt: devices.lastSeenAt,
+      revokedAt: devices.revokedAt,
+      idleTimeoutDisabled: devices.idleTimeoutDisabled,
+      activeSessionCount:
+        sql<number>`(select count(*)::int from sessions s where s.device_id = devices.id and s.expires_at > now())`,
+    })
+    .from(devices)
+    .innerJoin(users, eq(users.id, devices.userId))
+    .where(eq(devices.id, input.deviceId))
+    .limit(1);
+  if (!target) throw AppError.notFound("DEVICE_NOT_FOUND", "Device not found");
+  if (target.revokedAt) {
+    throw AppError.conflict("DEVICE_REVOKED", "Revoked devices cannot change this setting");
+  }
+
+  const changed = target.idleTimeoutDisabled !== input.disabled;
+  if (changed) {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(devices)
+        .set({ idleTimeoutDisabled: input.disabled })
+        .where(eq(devices.id, input.deviceId));
+      await recordAdminAudit(tx, {
+        adminUserId: input.adminUserId,
+        adminUsername: input.adminUsername,
+        action: input.disabled
+          ? "device.idle_timeout.disabled"
+          : "device.idle_timeout.enabled",
+        targetUserId: target.userId,
+        targetUsername: target.username,
+        detail: { deviceName: target.name, disabled: input.disabled },
+      });
+    });
+  }
+
+  return {
+    device: {
+      id: target.id,
+      userId: target.userId,
+      username: target.username,
+      name: target.name,
+      createdAt: target.createdAt.toISOString(),
+      lastSeenAt: iso(target.lastSeenAt),
+      revokedAt: iso(target.revokedAt),
+      activeSessionCount: target.activeSessionCount,
+      idleTimeoutDisabled: input.disabled,
+    },
+    changed,
   };
 }
 
@@ -356,6 +439,7 @@ export async function getAdminDeviceSessions(
       createdAt: devices.createdAt,
       lastSeenAt: devices.lastSeenAt,
       revokedAt: devices.revokedAt,
+      idleTimeoutDisabled: devices.idleTimeoutDisabled,
       activeSessionCount:
         sql<number>`(select count(*)::int from sessions s where s.device_id = devices.id and s.expires_at > now())`,
     })
@@ -389,6 +473,7 @@ export async function getAdminDeviceSessions(
       lastSeenAt: iso(device.lastSeenAt),
       revokedAt: iso(device.revokedAt),
       activeSessionCount: device.activeSessionCount,
+      idleTimeoutDisabled: device.idleTimeoutDisabled,
     },
     sessions: rows.map((row) => ({
       id: row.id,
@@ -447,6 +532,7 @@ export interface AdminDeviceItem {
   createdAt: string;
   lastSeenAt: string | null;
   revokedAt: string | null;
+  idleTimeoutDisabled: boolean;
 }
 
 export interface AdminSessionItem {
@@ -494,6 +580,7 @@ export async function getAdminUserDetail(
         createdAt: devices.createdAt,
         lastSeenAt: devices.lastSeenAt,
         revokedAt: devices.revokedAt,
+        idleTimeoutDisabled: devices.idleTimeoutDisabled,
       })
       .from(devices)
       .where(eq(devices.userId, userId))
@@ -546,6 +633,7 @@ export async function getAdminUserDetail(
       createdAt: row.createdAt.toISOString(),
       lastSeenAt: iso(row.lastSeenAt),
       revokedAt: iso(row.revokedAt),
+      idleTimeoutDisabled: row.idleTimeoutDisabled,
     })),
     sessions: sessionRows.map((row) => ({
       id: row.id,

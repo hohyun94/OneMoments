@@ -413,6 +413,11 @@ export const adminDeviceParamsSchema = z.object({
   deviceId: z.string().uuid(),
 });
 
+/** 관리자 전용: 기기의 무활동 자동 로그아웃 해제/복원. */
+export const adminDeviceIdleTimeoutBodySchema = z.object({
+  disabled: z.boolean(),
+});
+
 export const decoyCreateBodySchema = z.object({
   alias: usernameSchema,
   handle: usernameSchema.optional(),

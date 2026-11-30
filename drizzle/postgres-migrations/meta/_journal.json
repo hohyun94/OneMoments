@@ -288,6 +288,13 @@
       "when": 1795797781819,
       "tag": "0040_special_giant_man",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795999671497,
+      "tag": "0041_puzzling_firedrake",
+      "breakpoints": true
     }
   ]
 }

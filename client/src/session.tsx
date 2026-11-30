@@ -31,6 +31,7 @@ import {
   DEFAULT_IDLE_TIMEOUT_SECONDS,
   clampIdleTimeoutSeconds,
   effectiveIdleTimeoutSeconds,
+  idleTimeoutDelayMs,
 } from "./lib/idleTimeout.ts";
 import { currentPlatform } from "./lib/device.ts";
 import { fileToAvatarPayload } from "./lib/avatar.ts";
@@ -92,6 +93,10 @@ interface SessionContextValue {
   signupMode: "open" | "invite" | "closed";
   /** 가입 신청(관리자 승인형) 허용 여부. */
   signupRequestEnabled: boolean;
+  /** 관리자 설정으로 이 기기의 자동 로그아웃이 해제되었는지. */
+  idleTimeoutDisabled: boolean;
+  /** 관리자 설정 변경을 현재 세션에 즉시 반영한다(API 호출은 호출 측에서 수행). */
+  setIdleTimeoutDisabled: (disabled: boolean) => void;
   /** 서버에 Google OAuth 설정이 있는지. */
   oauthEnabled: boolean;
   /** 지도 타일 템플릿(서버 설정). null 이면 위치 공유에서 지도 이미지를 쓰지 않는다. */
@@ -225,6 +230,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [sessionIdleTimeoutSeconds, setSessionIdleTimeoutSeconds] = useState<number | null>(
     null,
   );
+  const [idleTimeoutDisabled, setIdleTimeoutDisabled] = useState(false);
   // Google OAuth 상태(서버 설정·계정 연결·비밀번호 유무).
   const [oauthEnabled, setOauthEnabled] = useState(false);
   /** 지도 타일 템플릿(서버 설정). null 이면 지도 이미지 기능을 숨긴다. */
@@ -300,6 +306,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             DEFAULT_IDLE_TIMEOUT_SECONDS,
         );
         setSessionIdleTimeoutSeconds(me.sessionIdleTimeoutSeconds ?? null);
+        setIdleTimeoutDisabled(
+          me.idleTimeoutDisabled ??
+            me.devices.find((device) => device.id === me.deviceId)
+              ?.idleTimeoutDisabled ??
+            false,
+        );
         setOauthEnabled(me.oauthEnabled ?? false);
         setGoogleLinked(me.googleLinked ?? false);
         setHasPassword(me.hasPassword ?? true);
@@ -382,6 +394,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       response.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
     );
     setSessionIdleTimeoutSeconds(null);
+    setIdleTimeoutDisabled(
+      response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
+    );
 
     const stored: StoredIdentity = {
       ...generated,
@@ -458,6 +473,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       response.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
     );
     setSessionIdleTimeoutSeconds(null);
+    setIdleTimeoutDisabled(
+      response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
+    );
     // decoy 프로필에서는 실제 프로필의 브라우저 푸시 구독이 남지 않게 한다.
     if (response.user.username.toLowerCase() !== normalized) {
       await disablePush().catch(() => undefined);
@@ -531,6 +549,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       response.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
     );
     setSessionIdleTimeoutSeconds(null);
+    setIdleTimeoutDisabled(
+      response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
+    );
     const { state, ...device } = restored;
     const stored: StoredIdentity = {
       ...device,
@@ -598,6 +619,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         response.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
       );
       setSessionIdleTimeoutSeconds(null);
+      setIdleTimeoutDisabled(
+        response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
+      );
 
       const stored: StoredIdentity = {
         ...generated,
@@ -659,6 +683,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus("anonymous");
     setDeviceIdleTimeoutSeconds(DEFAULT_IDLE_TIMEOUT_SECONDS);
     setSessionIdleTimeoutSeconds(null);
+    setIdleTimeoutDisabled(false);
     queryClient.clear();
     clearDecryptedMessageCache();
     // 로컬 초안·별명·저장한 메시지에는 평문이 남으므로 로그아웃 시 함께 지운다.
@@ -755,9 +780,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // 무활동 자동 로그아웃: 입력/스크롤/포인터 활동이 없으면 세션과 화면 캐시를 지운다.
   // 값은 기기 기본값 또는 세션 오버라이드를 따르며, 설정 변경 시 타이머가 재시작된다.
-  const idleTimeoutMs = idleTimeoutSeconds * 1000;
+  // 관리자가 이 기기의 자동 로그아웃을 해제하면 타이머를 만들지 않는다.
+  const idleTimeoutMs = idleTimeoutDelayMs(idleTimeoutSeconds, idleTimeoutDisabled);
   useEffect(() => {
-    if (status !== "authenticated") return;
+    if (status !== "authenticated" || idleTimeoutMs === null) return;
 
     let lastActivity = Date.now();
     const markActivity = () => {
@@ -810,6 +836,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       sessionIdleTimeoutSeconds,
       updateDeviceIdleTimeout,
       updateSessionIdleTimeout,
+      idleTimeoutDisabled,
+      setIdleTimeoutDisabled,
       theme,
       updateTheme,
       updateStatusMessage,
@@ -842,6 +870,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       sessionIdleTimeoutSeconds,
       updateDeviceIdleTimeout,
       updateSessionIdleTimeout,
+      idleTimeoutDisabled,
+      setIdleTimeoutDisabled,
       theme,
       updateTheme,
       updateStatusMessage,

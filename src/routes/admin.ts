@@ -12,6 +12,7 @@ import {
 } from "../http/middleware.js";
 import {
   adminAuthEventsQuerySchema,
+  adminDeviceIdleTimeoutBodySchema,
   adminDeviceListQuerySchema,
   adminDeviceParamsSchema,
   adminUserIdParamsSchema,
@@ -35,6 +36,7 @@ import {
   revokeAdminDevice,
   revokeDeviceSessions,
   revokeUserSessions,
+  setAdminDeviceIdleTimeout,
 } from "../services/admin.js";
 import {
   approveSignupRequest,
@@ -266,6 +268,25 @@ export function createAdminRouter(db: Database, config: Config): Router {
         adminUserId: auth.userId,
         adminUsername: auth.username,
         deviceId,
+      });
+      res.json(result);
+    }),
+  );
+
+  /** 관리자 전용: 특정 기기의 무활동 자동 로그아웃 해제/복원. */
+  router.put(
+    "/devices/:deviceId/idle-timeout",
+    csrf,
+    decoyLimiter,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const { deviceId } = adminDeviceParamsSchema.parse(req.params);
+      const body = adminDeviceIdleTimeoutBodySchema.parse(req.body);
+      const result = await setAdminDeviceIdleTimeout(db, {
+        adminUserId: auth.userId,
+        adminUsername: auth.username,
+        deviceId,
+        disabled: body.disabled,
       });
       res.json(result);
     }),

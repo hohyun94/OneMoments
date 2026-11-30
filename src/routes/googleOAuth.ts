@@ -92,6 +92,7 @@ export function createGoogleOAuthRouter(db: Database, config: Config): Router {
     csrfToken: issued.csrfToken,
     expiresAt: issued.expiresAt.toISOString(),
     idleTimeoutSeconds: device.idleTimeoutSeconds,
+    idleTimeoutDisabled: device.idleTimeoutDisabled,
     theme: toThemeSettings(user),
     hasPassword: user.passwordHash !== null,
     googleLinked: user.oauthSubject !== null,

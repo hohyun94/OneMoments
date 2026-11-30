@@ -496,4 +496,88 @@ describe("admin console", () => {
     expect(missing.status).toBe(404);
     expect(missing.body.error.code).toBe("ALIAS_NOT_FOUND");
   });
+
+  it("lets an administrator disable auto logout for one device", async () => {
+    const adminClient = new TestClient(ctx.baseUrl);
+    const registered = await adminClient.register(adminUsername, createIdentity(), {
+      password: adminPassword,
+    });
+    expect(registered.status).toBe(201);
+    const alice = await registerAccount("alice");
+
+    const devices = await adminClient.request("GET", "/api/admin/devices");
+    expect(devices.status).toBe(200);
+    const target = devices.body.devices.find(
+      (device: { id: string }) => device.id === alice.deviceId,
+    );
+    expect(target).toBeTruthy();
+    expect(target.idleTimeoutDisabled).toBe(false);
+
+    const forbidden = await alice.client.request(
+      "PUT",
+      `/api/admin/devices/${alice.deviceId}/idle-timeout`,
+      { body: { disabled: true } },
+    );
+    expect(forbidden.status).toBe(403);
+
+    const disabled = await adminClient.request(
+      "PUT",
+      `/api/admin/devices/${alice.deviceId}/idle-timeout`,
+      { body: { disabled: true } },
+    );
+    expect(disabled.status).toBe(200);
+    expect(disabled.body.device.idleTimeoutDisabled).toBe(true);
+    expect(disabled.body.changed).toBe(true);
+
+    const me = await alice.client.request("GET", "/api/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.idleTimeoutDisabled).toBe(true);
+    expect(
+      me.body.devices.find((device: { id: string }) => device.id === alice.deviceId)
+        .idleTimeoutDisabled,
+    ).toBe(true);
+
+    const deviceTimeout = await alice.client.request(
+      "PUT",
+      `/api/devices/${alice.deviceId}/timeout`,
+      { body: { seconds: 600 } },
+    );
+    expect(deviceTimeout.status).toBe(409);
+    expect(deviceTimeout.body.error.code).toBe("IDLE_TIMEOUT_DISABLED");
+
+    const sessionTimeout = await alice.client.request(
+      "PUT",
+      "/api/auth/session/timeout",
+      { body: { seconds: 600 } },
+    );
+    expect(sessionTimeout.status).toBe(409);
+    expect(sessionTimeout.body.error.code).toBe("IDLE_TIMEOUT_DISABLED");
+
+    const enabled = await adminClient.request(
+      "PUT",
+      `/api/admin/devices/${alice.deviceId}/idle-timeout`,
+      { body: { disabled: false } },
+    );
+    expect(enabled.status).toBe(200);
+    expect(enabled.body.device.idleTimeoutDisabled).toBe(false);
+    expect(enabled.body.changed).toBe(true);
+
+    const after = await alice.client.request("GET", "/api/auth/me");
+    expect(after.body.idleTimeoutDisabled).toBe(false);
+    const restored = await alice.client.request(
+      "PUT",
+      `/api/devices/${alice.deviceId}/timeout`,
+      { body: { seconds: 600 } },
+    );
+    expect(restored.status).toBe(200);
+    expect(restored.body.device.idleTimeoutSeconds).toBe(600);
+
+    const audit = await adminClient.request("GET", "/api/admin/audit");
+    expect(audit.status).toBe(200);
+    expect(
+      audit.body.entries.some(
+        (entry: { action: string }) => entry.action === "device.idle_timeout.disabled",
+      ),
+    ).toBe(true);
+  });
 });

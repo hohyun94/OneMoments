@@ -439,8 +439,16 @@ const ko: Dictionary = {
   "devices.micHttps": "마이크는 HTTPS 또는 localhost에서만 사용할 수 있습니다.",
   "devices.idleTitle": "자동 로그아웃",
   "devices.idleNote":
-    "무활동이 이어지면 자동으로 로그아웃해 화면의 대화 내용을 지웁니다. 기기 기본값과 이번 로그인에만 적용할 값을 따로 둘 수 있으며, 1~30분 범위에서만 설정할 수 있습니다(끄기 불가).",
+    "무활동이 이어지면 자동으로 로그아웃해 화면의 대화 내용을 지웁니다. 기기 기본값과 이번 로그인에만 적용할 값을 따로 둘 수 있으며, 일반 사용자는 1~30분 범위에서만 설정할 수 있습니다. 관리자는 특정 기기의 자동 로그아웃을 해제할 수 있습니다.",
   "devices.idleCurrent": "현재 {label}",
+  "devices.idleDisabledStatus": "해제됨(관리자)",
+  "devices.idleAdminToggle": "이 기기의 자동 로그아웃 해제 (관리자 전용)",
+  "devices.idleAdminToggleNote":
+    "체크하면 이 기기에서는 무활동 로그아웃 타이머가 동작하지 않습니다. 절대 세션 만료는 그대로 적용됩니다.",
+  "devices.idleAdminDisabledNotice":
+    "관리자가 이 기기의 무활동 자동 로그아웃을 해제했습니다. 절대 세션 만료는 그대로 적용됩니다.",
+  "devices.idleAdminDisabled": "이 기기의 무활동 자동 로그아웃을 해제했습니다(관리자 설정).",
+  "devices.idleAdminEnabled": "이 기기의 무활동 자동 로그아웃을 다시 사용합니다.",
   "devices.idleDeviceLabel": "이 기기 기본값",
   "devices.idleDeviceNote":
     "같은 기기에서 다시 로그인해도 유지됩니다. 세션 설정이 있으면 세션 설정이 우선합니다.",
@@ -712,6 +720,12 @@ const ko: Dictionary = {
 
   "admin.sessions.deviceHeader": "@{username} · 활성 세션 {active}개 / 전체 {total}개",
   "admin.sessions.deviceRevoked": " · 폐기된 기기",
+  "admin.sessions.idleDisabledStatus": " · 자동 로그아웃 해제됨",
+  "admin.sessions.idleDisable": "자동 로그아웃 해제",
+  "admin.sessions.idleEnable": "자동 로그아웃 사용",
+  "admin.sessions.idleSaving": "저장 중",
+  "admin.sessions.idleDisabledNotice": "이 기기의 무활동 자동 로그아웃을 해제했습니다.",
+  "admin.sessions.idleEnabledNotice": "이 기기의 무활동 자동 로그아웃을 다시 사용합니다.",
   "admin.sessions.revokeAll": "세션 전체 종료",
   "admin.sessions.label": "세션 {id}",
   "admin.sessions.expiresShort": "만료",
@@ -1422,8 +1436,16 @@ const en: Dictionary = {
   "devices.micHttps": "The microphone works only over HTTPS or localhost.",
   "devices.idleTitle": "Auto sign-out",
   "devices.idleNote":
-    "Signs out automatically after inactivity and clears the chat on screen. The device default and a per-sign-in value are separate, and both stay within 1–30 minutes (it cannot be turned off).",
+    "Signs out automatically after inactivity and clears the chat on screen. The device default and a per-sign-in value are separate, and regular users can set both only within 1–30 minutes. Administrators can disable auto sign-out for a specific device.",
   "devices.idleCurrent": "Current: {label}",
+  "devices.idleDisabledStatus": "Disabled (admin)",
+  "devices.idleAdminToggle": "Disable auto sign-out for this device (admin only)",
+  "devices.idleAdminToggleNote":
+    "When checked, the inactivity timer does not run on this device. Absolute session expiry still applies.",
+  "devices.idleAdminDisabledNotice":
+    "An administrator disabled inactivity auto sign-out for this device. Absolute session expiry still applies.",
+  "devices.idleAdminDisabled": "Disabled inactivity auto sign-out for this device (admin setting).",
+  "devices.idleAdminEnabled": "Inactivity auto sign-out is enabled again for this device.",
   "devices.idleDeviceLabel": "Device default",
   "devices.idleDeviceNote":
     "Kept when you sign in again on this device. A session value takes precedence when set.",
@@ -1696,6 +1718,12 @@ const en: Dictionary = {
 
   "admin.sessions.deviceHeader": "@{username} · {active} active of {total} sessions",
   "admin.sessions.deviceRevoked": " · revoked device",
+  "admin.sessions.idleDisabledStatus": " · auto sign-out disabled",
+  "admin.sessions.idleDisable": "Disable auto sign-out",
+  "admin.sessions.idleEnable": "Enable auto sign-out",
+  "admin.sessions.idleSaving": "Saving",
+  "admin.sessions.idleDisabledNotice": "Disabled inactivity auto sign-out for this device.",
+  "admin.sessions.idleEnabledNotice": "Inactivity auto sign-out is enabled again for this device.",
   "admin.sessions.revokeAll": "End all sessions",
   "admin.sessions.label": "Session {id}",
   "admin.sessions.expiresShort": "Expires",

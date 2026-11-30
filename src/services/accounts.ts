@@ -313,6 +313,25 @@ export async function updateDeviceIdleTimeout(
   db: Database,
   input: { userId: string; deviceId: string; seconds: number },
 ): Promise<DeviceRow> {
+  const [existing] = await db
+    .select({ id: devices.id, idleTimeoutDisabled: devices.idleTimeoutDisabled })
+    .from(devices)
+    .where(
+      and(
+        eq(devices.id, input.deviceId),
+        eq(devices.userId, input.userId),
+        isNull(devices.revokedAt),
+      ),
+    )
+    .limit(1);
+  if (!existing) throw AppError.notFound("DEVICE_NOT_FOUND", "Device not found");
+  if (existing.idleTimeoutDisabled) {
+    throw AppError.conflict(
+      "IDLE_TIMEOUT_DISABLED",
+      "Auto logout is disabled for this device by an administrator",
+    );
+  }
+
   const [device] = await db
     .update(devices)
     .set({ idleTimeoutSeconds: input.seconds })

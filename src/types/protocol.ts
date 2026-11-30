@@ -41,6 +41,8 @@ export interface PublicDevice {
   id: string;
   name: string;
   platform: DevicePlatform;
+  /** 관리자 전용: 이 기기의 무활동 자동 로그아웃 해제 여부. */
+  idleTimeoutDisabled: boolean;
   identityPublicKey: string;
   signingPublicKey: string;
   createdAt: string;

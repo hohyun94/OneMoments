@@ -168,6 +168,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         csrfToken: issued.csrfToken,
         expiresAt: issued.expiresAt.toISOString(),
         idleTimeoutSeconds: device.idleTimeoutSeconds,
+        idleTimeoutDisabled: device.idleTimeoutDisabled,
         theme: toThemeSettings(user),
         hasPassword: user.passwordHash !== null,
         googleLinked: user.oauthSubject !== null,
@@ -243,6 +244,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         csrfToken: issued.csrfToken,
         expiresAt: issued.expiresAt.toISOString(),
         idleTimeoutSeconds: device.idleTimeoutSeconds,
+        idleTimeoutDisabled: device.idleTimeoutDisabled,
         theme: toThemeSettings(user),
         hasPassword: user.passwordHash !== null,
         googleLinked: user.oauthSubject !== null,
@@ -465,6 +467,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         csrfToken: issued.csrfToken,
         expiresAt: issued.expiresAt.toISOString(),
         idleTimeoutSeconds: device.idleTimeoutSeconds,
+        idleTimeoutDisabled: device.idleTimeoutDisabled,
         theme: toThemeSettings(user),
         hasPassword: user.passwordHash !== null,
         googleLinked: user.oauthSubject !== null,
@@ -508,6 +511,17 @@ export function createAuthRouter(db: Database, config: Config): Router {
     asyncHandler(async (req, res) => {
       const auth = getAuth(req);
       const body = updateSessionIdleTimeoutBodySchema.parse(req.body);
+      const device = await findActiveDevice(db, {
+        userId: auth.userId,
+        deviceId: auth.deviceId,
+      });
+      if (!device) throw AppError.unauthorized("Device revoked or unknown");
+      if (device.idleTimeoutDisabled) {
+        throw AppError.conflict(
+          "IDLE_TIMEOUT_DISABLED",
+          "Auto logout is disabled for this device by an administrator",
+        );
+      }
       const updated = await updateSessionIdleTimeout(db, {
         sessionId: auth.sessionId,
         seconds: body.seconds,
@@ -617,6 +631,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         devices: devices.map(toOwnDevice),
         // 세션 오버라이드가 있으면 우선한다.
         idleTimeoutSeconds: auth.sessionIdleTimeoutSeconds ?? deviceIdleTimeoutSeconds,
+        idleTimeoutDisabled: currentDevice?.idleTimeoutDisabled ?? false,
         deviceIdleTimeoutSeconds,
         sessionIdleTimeoutSeconds: auth.sessionIdleTimeoutSeconds,
         theme: toThemeSettings(user),

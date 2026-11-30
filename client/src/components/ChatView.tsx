@@ -97,6 +97,7 @@ import { useCall } from "../calls.tsx";
 import type {
   ActiveDevice,
   ConversationSummary,
+  Device,
   MessagePage,
   MessageView,
   ReactionSummary,
@@ -213,6 +214,14 @@ export function ChatView({
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
+  });
+
+  // 내 다른 기기에서 보낸 메시지에 기기 이름을 표시하기 위해 내 기기 목록을 읽는다.
+  const ownDevicesQuery = useQuery({
+    queryKey: ["devices"],
+    queryFn: () =>
+      api<{ devices: Device[] }>("/api/devices").then((response) => response.devices),
+    staleTime: 60_000,
   });
 
   const readsQuery = useQuery({
@@ -1567,6 +1576,15 @@ export function ChatView({
       : (memberNames.get(userId) ?? t("chat.unknownUser"));
   }
 
+  function deviceLabelFor(message: MessageView): string | undefined {
+    if (message.senderUserId !== currentUserId) return undefined;
+    if (message.senderDeviceId === identity.deviceId) return undefined;
+    const device = ownDevicesQuery.data?.find((item) => item.id === message.senderDeviceId);
+    return device
+      ? t("chat.ownDevice", { name: device.name })
+      : t("chat.ownOtherDevice");
+  }
+
   function reactionsFor(messageId: string): ReactionSummary[] {
     const entry = reactionState.get(messageId);
     if (!entry) return [];
@@ -2075,6 +2093,7 @@ export function ChatView({
                         identity={identity}
                         own={message.senderUserId === currentUserId}
                         senderName={senderLabel(message.senderUserId)}
+                        deviceLabel={deviceLabelFor(message)}
                         readLabel={
                           message.senderUserId === currentUserId
                             ? readMetaFor(message)?.label

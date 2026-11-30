@@ -6,6 +6,7 @@ import {
   KeyRound,
   Laptop,
   Mic,
+  Pencil,
   ShieldCheck,
   Timer,
   Trash2,
@@ -18,6 +19,7 @@ import {
   Button,
   Card,
   Dialog,
+  Input,
   Label,
   PasswordInput,
   Spinner,
@@ -82,6 +84,10 @@ export function DevicesPage() {
   const [idleMessage, setIdleMessage] = useState<string | null>(null);
   const [idleError, setIdleError] = useState<string | null>(null);
   const [adminIdleBusy, setAdminIdleBusy] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<Device | null>(null);
+  const [renameName, setRenameName] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [sessionOverrideEnabled, setSessionOverrideEnabled] = useState(
     sessionIdleTimeoutSeconds !== null,
   );
@@ -248,6 +254,33 @@ export function DevicesPage() {
   });
 
   const devices = devicesQuery.data ?? [];
+
+  async function saveDeviceName(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!renameTarget) return;
+    const name = renameName.trim();
+    if (!name) {
+      setRenameError(t("devices.renameEmpty"));
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError(null);
+    try {
+      await api(`/api/devices/${renameTarget.id}/name`, {
+        method: "PUT",
+        body: { name },
+      });
+      await queryClient.invalidateQueries({ queryKey: ["devices"] });
+      setRenameTarget(null);
+      setRenameName("");
+    } catch (error) {
+      setRenameError(
+        error instanceof ApiError ? error.message : t("devices.renameFailed"),
+      );
+    } finally {
+      setRenameBusy(false);
+    }
+  }
 
   // 서버가 허용하는 임의 값(60~1800초)도 목록에 표시되도록 현재 값들을 합친다.
   const timeoutOptions = [
@@ -421,6 +454,21 @@ export function DevicesPage() {
                         : ""}
                     </p>
                   </div>
+                  {!revoked ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setRenameTarget(device);
+                        setRenameName(device.name);
+                        setRenameError(null);
+                      }}
+                      aria-label={t("devices.renameAria", { name: device.name })}
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden />
+                      {t("devices.rename")}
+                    </Button>
+                  ) : null}
                   {!current && !revoked ? (
                     <Button
                       variant="ghost"
@@ -786,6 +834,55 @@ export function DevicesPage() {
             {t("devices.deleteAndSignOut")}
           </Button>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={renameTarget !== null}
+        onClose={() => {
+          if (renameBusy) return;
+          setRenameTarget(null);
+          setRenameError(null);
+        }}
+        title={t("devices.renameTitle")}
+      >
+        <form className="space-y-3" onSubmit={saveDeviceName}>
+          <p className="text-sm leading-relaxed text-zinc-600">
+            {t("devices.renameNote")}
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="device-rename">{t("devices.renameLabel")}</Label>
+            <Input
+              id="device-rename"
+              value={renameName}
+              maxLength={64}
+              autoFocus
+              onChange={(event) => {
+                setRenameName(event.target.value);
+                setRenameError(null);
+              }}
+              placeholder={t("devices.renamePlaceholder")}
+              required
+            />
+          </div>
+          {renameError ? <Alert variant="error">{renameError}</Alert> : null}
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={renameBusy}
+              onClick={() => {
+                setRenameTarget(null);
+                setRenameError(null);
+              }}
+            >
+              {t("chat.cancel")}
+            </Button>
+            <Button type="submit" disabled={renameBusy || !renameName.trim()}>
+              {renameBusy ? <Spinner /> : null}
+              {t("chat.save")}
+            </Button>
+          </div>
+        </form>
       </Dialog>
 
       <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} title={t("devices.accountTitle")}>

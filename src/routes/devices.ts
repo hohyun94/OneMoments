@@ -14,6 +14,7 @@ import {
   registerDeviceBodySchema,
   searchUsersQuerySchema,
   updateDeviceIdleTimeoutBodySchema,
+  updateDeviceNameBodySchema,
 } from "../http/validation.js";
 import {
   listDevices,
@@ -21,6 +22,7 @@ import {
   revokeDevice,
   searchUser,
   updateDeviceIdleTimeout,
+  updateDeviceName,
 } from "../services/accounts.js";
 
 export function createDevicesRouter(db: Database, config: Config): Router {
@@ -53,6 +55,23 @@ export function createDevicesRouter(db: Database, config: Config): Router {
         ...keys,
       });
       res.status(201).json({ device: toOwnDevice(device) });
+    }),
+  );
+
+  router.put(
+    "/:deviceId/name",
+    session,
+    csrf,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const params = deviceIdParamsSchema.parse(req.params);
+      const body = updateDeviceNameBodySchema.parse(req.body);
+      const device = await updateDeviceName(db, {
+        userId: auth.userId,
+        deviceId: params.deviceId,
+        name: body.name,
+      });
+      res.json({ device: toOwnDevice(device) });
     }),
   );
 

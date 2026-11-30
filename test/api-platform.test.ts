@@ -87,4 +87,48 @@ describe("device platform metadata", () => {
     expect(invalid.status).toBe(400);
     expect(invalid.body.error.code).toBe("VALIDATION_ERROR");
   });
+
+  it("renames an owned device and rejects invalid or foreign updates", async () => {
+    const aliceClient = new TestClient(ctx.baseUrl);
+    const aliceIdentity = createIdentity();
+    const alice = await aliceClient.register(`name${randomUUID().slice(0, 8)}`, aliceIdentity);
+    expect(alice.status).toBe(201);
+    const deviceId = alice.body.device.id as string;
+
+    const renamed = await aliceClient.request("PUT", `/api/devices/${deviceId}/name`, {
+      body: { name: "내 아이폰" },
+    });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.device.name).toBe("내 아이폰");
+
+    const devices = await aliceClient.request("GET", "/api/devices");
+    expect(
+      devices.body.devices.find((device: { id: string }) => device.id === deviceId).name,
+    ).toBe("내 아이폰");
+
+    const empty = await aliceClient.request("PUT", `/api/devices/${deviceId}/name`, {
+      body: { name: "   " },
+    });
+    expect(empty.status).toBe(400);
+
+    const tooLong = await aliceClient.request("PUT", `/api/devices/${deviceId}/name`, {
+      body: { name: "x".repeat(65) },
+    });
+    expect(tooLong.status).toBe(400);
+
+    const noCsrf = await aliceClient.request("PUT", `/api/devices/${deviceId}/name`, {
+      body: { name: "no csrf" },
+      csrf: false,
+    });
+    expect(noCsrf.status).toBe(403);
+
+    const bobClient = new TestClient(ctx.baseUrl);
+    const bobIdentity = createIdentity();
+    const bob = await bobClient.register(`other${randomUUID().slice(0, 8)}`, bobIdentity);
+    expect(bob.status).toBe(201);
+    const foreign = await bobClient.request("PUT", `/api/devices/${deviceId}/name`, {
+      body: { name: "탈취" },
+    });
+    expect(foreign.status).toBe(404);
+  });
 });

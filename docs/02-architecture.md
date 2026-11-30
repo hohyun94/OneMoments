@@ -186,6 +186,7 @@
 | GET | `/api/devices` | 내 기기 목록(활성/폐기, 기기별 `idleTimeoutSeconds`) |
 | POST | `/api/devices` | 기기 추가(로그인 상태). `{name, platform?, identityPublicKey, signingPublicKey, ...prekeys}` |
 | PUT | `/api/auth/profile` | `{statusMessage: string \| null}` 공개 상태 메시지(최대 80자, 평문 프로필) |
+| PUT | `/api/devices/:id/name` | `{name}` 기기 별명 변경(본인 소유·활성 기기) |
 | PUT | `/api/devices/:id/timeout` | `{seconds: 60~1800}` 기기 기본 무활동 로그아웃 변경 |
 | DELETE | `/api/devices/:id` | 기기 폐기 → 해당 세션 무효 |
 | GET | `/api/contacts` | 대화 상대 목록 + 상태 메시지·즐겨찾기·차단 상태 |

@@ -26,6 +26,11 @@ export const deviceNameSchema = z
   .min(1, "Device name is required")
   .max(64, "Device name must be at most 64 characters");
 
+/** 기기 별명 변경. */
+export const updateDeviceNameBodySchema = z.object({
+  name: deviceNameSchema,
+});
+
 /** 클라이언트가 신고하는 플랫폼. 없으면 unknown. */
 export const devicePlatformSchema = z
   .enum(["ios", "android", "mobile", "desktop", "unknown"])

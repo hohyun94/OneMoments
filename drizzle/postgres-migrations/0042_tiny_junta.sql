@@ -1,0 +1,2 @@
+ALTER TABLE "devices" ADD COLUMN "name_custom" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+UPDATE "devices" SET "name_custom" = true WHERE "name" NOT IN ('Mobile browser', 'Mac browser', 'Windows browser', 'Web browser');

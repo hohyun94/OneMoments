@@ -41,6 +41,8 @@ export interface PublicDevice {
   id: string;
   name: string;
   platform: DevicePlatform;
+  /** 사용자가 직접 지정한 기기 별명인지. */
+  nameCustom: boolean;
   /** 관리자 전용: 이 기기의 무활동 자동 로그아웃 해제 여부. */
   idleTimeoutDisabled: boolean;
   identityPublicKey: string;

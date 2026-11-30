@@ -15,7 +15,7 @@ import { useSession } from "../session.tsx";
 import type { ConversationSummary } from "../types.ts";
 
 export function ChatPage() {
-  const { session, identity, logout } = useSession();
+  const { session, identity, logout, deviceAlias } = useSession();
   const navigate = useNavigate();
   const { conversationId } = useParams();
   const queryClient = useQueryClient();
@@ -64,6 +64,7 @@ export function ChatPage() {
     <>
       <ChatShell
         username={session.user.username}
+        deviceAlias={deviceAlias}
         currentUserId={session.user.id}
         identity={identity}
         conversations={conversations}
@@ -104,6 +105,7 @@ function ChatShell({
   selected,
   loading,
   isAdmin,
+  deviceAlias,
   onSelect,
   onSelectMessage,
   pinnedIds,
@@ -117,6 +119,7 @@ function ChatShell({
   onLogout,
 }: {
   username: string;
+  deviceAlias: string | null;
   currentUserId: string;
   identity: NonNullable<ReturnType<typeof useSession>["identity"]>;
   conversations: ConversationSummary[];
@@ -151,6 +154,7 @@ function ChatShell({
           conversations={conversations}
           selectedId={selectedId}
           displayName={username}
+          deviceAlias={deviceAlias}
           connection={status}
           isAdmin={isAdmin}
           onSelect={onSelect}

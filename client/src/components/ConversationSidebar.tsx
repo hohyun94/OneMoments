@@ -34,6 +34,7 @@ export function ConversationSidebar({
   conversations,
   selectedId,
   displayName,
+  deviceAlias,
   connection,
   isAdmin,
   onSelect,
@@ -50,6 +51,7 @@ export function ConversationSidebar({
   conversations: ConversationSummary[];
   selectedId: string | null;
   displayName: string;
+  deviceAlias?: string | null;
   connection: RealtimeStatus;
   isAdmin: boolean;
   onSelect: (conversationId: string) => void;
@@ -121,7 +123,12 @@ export function ConversationSidebar({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-medium tracking-wide text-accent-600">OneMoments</p>
-            <p className="text-lg font-semibold text-zinc-900">@{displayName}</p>
+            <p className="truncate text-lg font-semibold text-zinc-900" title={deviceAlias ? `@${displayName} (${deviceAlias})` : `@${displayName}`}>
+              @{displayName}
+              {deviceAlias ? (
+                <span className="text-sm font-normal text-zinc-500"> ({deviceAlias})</span>
+              ) : null}
+            </p>
           </div>
           <span
             title={t(

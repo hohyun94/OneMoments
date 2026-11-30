@@ -295,6 +295,13 @@
       "when": 1795999671497,
       "tag": "0041_puzzling_firedrake",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796011439621,
+      "tag": "0042_tiny_junta",
+      "breakpoints": true
     }
   ]
 }

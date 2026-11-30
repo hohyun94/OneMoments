@@ -64,6 +64,7 @@ export function DevicesPage() {
     updateSessionIdleTimeout,
     idleTimeoutDisabled,
     setIdleTimeoutDisabled,
+    setDeviceAlias,
   } = useSession();
   const queryClient = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -270,6 +271,7 @@ export function DevicesPage() {
         method: "PUT",
         body: { name },
       });
+      if (renameTarget.id === session?.deviceId) setDeviceAlias(name);
       await queryClient.invalidateQueries({ queryKey: ["devices"] });
       setRenameTarget(null);
       setRenameName("");

@@ -97,6 +97,10 @@ interface SessionContextValue {
   idleTimeoutDisabled: boolean;
   /** 관리자 설정 변경을 현재 세션에 즉시 반영한다(API 호출은 호출 측에서 수행). */
   setIdleTimeoutDisabled: (disabled: boolean) => void;
+  /** 현재 기기의 사용자 지정 별명(자동 이름이면 null). */
+  deviceAlias: string | null;
+  /** 기기 별명 변경을 현재 세션에 즉시 반영한다. */
+  setDeviceAlias: (alias: string | null) => void;
   /** 서버에 Google OAuth 설정이 있는지. */
   oauthEnabled: boolean;
   /** 지도 타일 템플릿(서버 설정). null 이면 위치 공유에서 지도 이미지를 쓰지 않는다. */
@@ -231,6 +235,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     null,
   );
   const [idleTimeoutDisabled, setIdleTimeoutDisabled] = useState(false);
+  const [deviceAlias, setDeviceAlias] = useState<string | null>(null);
   // Google OAuth 상태(서버 설정·계정 연결·비밀번호 유무).
   const [oauthEnabled, setOauthEnabled] = useState(false);
   /** 지도 타일 템플릿(서버 설정). null 이면 지도 이미지 기능을 숨긴다. */
@@ -311,6 +316,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             me.devices.find((device) => device.id === me.deviceId)
               ?.idleTimeoutDisabled ??
             false,
+        );
+        const currentDevice = me.devices.find((device) => device.id === me.deviceId);
+        setDeviceAlias(
+          me.deviceAlias ?? (currentDevice?.nameCustom ? currentDevice.name : null),
         );
         setOauthEnabled(me.oauthEnabled ?? false);
         setGoogleLinked(me.googleLinked ?? false);
@@ -397,6 +406,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setIdleTimeoutDisabled(
       response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
     );
+    setDeviceAlias(response.device.nameCustom ? response.device.name : null);
 
     const stored: StoredIdentity = {
       ...generated,
@@ -476,6 +486,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setIdleTimeoutDisabled(
       response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
     );
+    setDeviceAlias(response.device.nameCustom ? response.device.name : null);
     // decoy 프로필에서는 실제 프로필의 브라우저 푸시 구독이 남지 않게 한다.
     if (response.user.username.toLowerCase() !== normalized) {
       await disablePush().catch(() => undefined);
@@ -552,6 +563,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setIdleTimeoutDisabled(
       response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
     );
+    setDeviceAlias(response.device.nameCustom ? response.device.name : null);
     const { state, ...device } = restored;
     const stored: StoredIdentity = {
       ...device,
@@ -622,6 +634,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setIdleTimeoutDisabled(
         response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
       );
+      setDeviceAlias(response.device.nameCustom ? response.device.name : null);
 
       const stored: StoredIdentity = {
         ...generated,
@@ -684,6 +697,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setDeviceIdleTimeoutSeconds(DEFAULT_IDLE_TIMEOUT_SECONDS);
     setSessionIdleTimeoutSeconds(null);
     setIdleTimeoutDisabled(false);
+    setDeviceAlias(null);
     queryClient.clear();
     clearDecryptedMessageCache();
     // 로컬 초안·별명·저장한 메시지에는 평문이 남으므로 로그아웃 시 함께 지운다.
@@ -838,6 +852,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       updateSessionIdleTimeout,
       idleTimeoutDisabled,
       setIdleTimeoutDisabled,
+      deviceAlias,
+      setDeviceAlias,
       theme,
       updateTheme,
       updateStatusMessage,
@@ -872,6 +888,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       updateSessionIdleTimeout,
       idleTimeoutDisabled,
       setIdleTimeoutDisabled,
+      deviceAlias,
+      setDeviceAlias,
       theme,
       updateTheme,
       updateStatusMessage,

@@ -28,6 +28,8 @@ export interface PeerUser {
 export interface Device {
   id: string;
   name: string;
+  /** 사용자가 직접 지정한 기기 별명인지. */
+  nameCustom?: boolean;
   platform: DevicePlatform;
   identityPublicKey: string;
   signingPublicKey: string;
@@ -209,6 +211,8 @@ export interface MeResponse {
   deviceIdleTimeoutSeconds: number;
   /** 관리자 설정으로 자동 로그아웃이 해제되었는지. */
   idleTimeoutDisabled: boolean;
+  /** 현재 기기의 사용자 지정 별명. 자동 생성 이름이면 null. */
+  deviceAlias: string | null;
   /** 이번 로그인에만 적용하는 값(초). null 이면 기기 기본값. */
   sessionIdleTimeoutSeconds: number | null;
   /** 계정에 저장된 화면 테마. */

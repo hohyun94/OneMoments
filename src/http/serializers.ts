@@ -53,6 +53,7 @@ export function toPublicDevice(row: DeviceRow): PublicDevice {
     id: row.id,
     name: row.name,
     platform: row.platform,
+    nameCustom: row.nameCustom,
     idleTimeoutDisabled: row.idleTimeoutDisabled,
     identityPublicKey: row.identityPublicKey,
     signingPublicKey: row.signingPublicKey,

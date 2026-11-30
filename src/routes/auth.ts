@@ -632,6 +632,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         // 세션 오버라이드가 있으면 우선한다.
         idleTimeoutSeconds: auth.sessionIdleTimeoutSeconds ?? deviceIdleTimeoutSeconds,
         idleTimeoutDisabled: currentDevice?.idleTimeoutDisabled ?? false,
+        deviceAlias: currentDevice?.nameCustom ? currentDevice.name : null,
         deviceIdleTimeoutSeconds,
         sessionIdleTimeoutSeconds: auth.sessionIdleTimeoutSeconds,
         theme: toThemeSettings(user),

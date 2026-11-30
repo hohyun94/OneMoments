@@ -31,6 +31,7 @@ describe("device platform metadata", () => {
     });
     expect(registered.status).toBe(201);
     expect(registered.body.device.platform).toBe("ios");
+    expect(registered.body.device.nameCustom).toBe(false);
 
     const me = await client.request("GET", "/api/auth/me");
     expect(me.status).toBe(200);
@@ -100,6 +101,10 @@ describe("device platform metadata", () => {
     });
     expect(renamed.status).toBe(200);
     expect(renamed.body.device.name).toBe("내 아이폰");
+    expect(renamed.body.device.nameCustom).toBe(true);
+
+    const me = await aliceClient.request("GET", "/api/auth/me");
+    expect(me.body.deviceAlias).toBe("내 아이폰");
 
     const devices = await aliceClient.request("GET", "/api/devices");
     expect(

@@ -315,7 +315,7 @@ export async function updateDeviceName(
 ): Promise<DeviceRow> {
   const [device] = await db
     .update(devices)
-    .set({ name: input.name })
+    .set({ name: input.name, nameCustom: true })
     .where(
       and(
         eq(devices.id, input.deviceId),

@@ -159,6 +159,8 @@ export const devices = pgTable(
     name: text("name").notNull(),
     /** 클라이언트 신고 플랫폼. UA 기반 추정이며 서버 권한 판단에는 쓰지 않는다. */
     platform: text("platform").$type<DevicePlatform>().notNull().default("unknown"),
+    /** 사용자가 기기 별명을 직접 지정했는지. 자동 생성 이름과 구분한다. */
+    nameCustom: boolean("name_custom").notNull().default(false),
     /** 관리자만 설정 가능한 무활동 자동 로그아웃 해제. */
     idleTimeoutDisabled: boolean("idle_timeout_disabled").notNull().default(false),
     // X25519 공개키(base64, 32바이트)

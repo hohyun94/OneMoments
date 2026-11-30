@@ -227,7 +227,7 @@
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/api/conversations/:id/messages?before=&limit=` | 최신순, 내 기기 봉투만 포함 |
+| GET | `/api/conversations/:id/messages?before=&limit=` | 최신순. 내 기기 봉투 포함. 봉투가 없는 참여 이후 text 메시지는 `key: null` 로 내려와 클라이언트가 “읽을 수 없음” 표시(그룹 참여 이전 메시지는 제외) |
 | POST | `/api/conversations/:id/messages` | 아래 본문. `clientMessageId` 멱등 |
 | DELETE | `/api/conversations/:id/messages/:messageId?scope=all\|me` | `all`은 발신자만 모두에게서 삭제(봉투·첨부·반응/수정 cascade). `me`는 참여자 누구나 내 화면/내 기기에서만 숨김 |
 

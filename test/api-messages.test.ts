@@ -534,8 +534,11 @@ describe("encrypted direct messages", () => {
       "GET",
       `/api/conversations/${conversationId}/messages`,
     );
-    // 새 기기는 등록 이후 메시지만 받는다.
-    expect(laptopHistory.body.messages).toHaveLength(1);
+    // 새 기기는 과거 메시지를 복호화할 수 없지만, 메타데이터는 받아
+    // "이 기기에서 읽을 수 없음"으로 표시할 수 있다.
+    expect(laptopHistory.body.messages).toHaveLength(2);
+    expect(laptopHistory.body.messages[0].key).not.toBeNull();
+    expect(laptopHistory.body.messages[1].key).toBeNull();
     expect(
       decryptMessage({
         identity: laptopIdentity,

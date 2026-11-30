@@ -410,6 +410,13 @@ export function ChatView({
     () => messages.filter((message) => message.kind === "text"),
     [messages],
   );
+  const inaccessibleCount = useMemo(
+    () =>
+      textMessages.filter(
+        (message) => message.key === null && message.senderKeyId === null,
+      ).length,
+    [textMessages],
+  );
   const chronological = useMemo(() => [...textMessages].reverse(), [textMessages]);
   const latestId = textMessages[0]?.id;
 
@@ -1999,6 +2006,17 @@ export function ChatView({
                     ),
                   })}
                 </span>
+              </span>
+            </Alert>
+          </div>
+        ) : null}
+
+        {inaccessibleCount > 0 ? (
+          <div className="pb-3">
+            <Alert>
+              <span className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span>{t("chat.oldMessagesUnavailable", { count: inaccessibleCount })}</span>
               </span>
             </Alert>
           </div>

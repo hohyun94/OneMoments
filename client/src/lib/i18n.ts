@@ -145,6 +145,8 @@ const ko: Dictionary = {
   "chat.save": "저장",
   "chat.recoveryNotice":
     "키 백업으로 복구된 기기입니다. 백업 시점({time}) 이후 받은 메시지는 이 기기에서 읽을 수 없으므로, 다른 기기에서 확인하거나 상대에게 새 메시지를 받아야 합니다.",
+  "chat.oldMessagesUnavailable":
+    "이 기기 등록 이전에 작성된 메시지 {count}개는 이 기기에서 읽을 수 없습니다. 과거 대화는 키 백업/기기 복구로만 확인할 수 있습니다.",
 
   "chat.outboxPending": "전송 대기 {count}건 · 연결되면 자동으로 전송됩니다.",
   "chat.outboxRetry": "지금 재시도",
@@ -1141,6 +1143,8 @@ const en: Dictionary = {
   "chat.save": "Save",
   "chat.recoveryNotice":
     "This device was restored from a key backup. Messages received after {time} cannot be read here; check another device or ask the other person to resend.",
+  "chat.oldMessagesUnavailable":
+    "{count} messages sent before this device was registered cannot be read here. Past conversations are readable only via key backup/device recovery.",
 
   "chat.outboxPending": "{count} queued · will send when connected",
   "chat.outboxRetry": "Retry now",

@@ -293,7 +293,9 @@ export async function listMessages(
         eq(messages.conversationId, input.conversationId),
         or(
           isNotNull(messageKeys.messageId),
-          and(isNotNull(messages.senderKeyId), gte(messages.createdAt, joinedAt)),
+          // 새 기기에는 과거 봉투가 없다. 참여 이후 메시지는 메타데이터로라도
+          // 내려주어 클라이언트가 "이 기기에서 읽을 수 없음"으로 표시하게 한다.
+          and(eq(messages.kind, "text"), gte(messages.createdAt, joinedAt)),
         ),
         // 나에게만 삭제한 메시지는 이력에서 제외한다(다른 참여자에게는 유지).
         notExists(

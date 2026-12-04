@@ -569,7 +569,7 @@ export function MessageBubble({
   readLabel?: string | undefined;
   /** 읽은 참여자별 시각(툴팁) */
   readDetail?: string | undefined;
-  /** 같은 계정의 다른 기기에서 보낸 메시지일 때 표시할 기기 이름 */
+  /** 같은 계정의 다른 기기 또는 1:1 상대 기기에서 보낸 메시지일 때 표시할 기기 이름 */
   deviceLabel?: string | undefined;
   /** 수정된 본문을 복호화할 때 사용하는 이벤트 메시지 */
   renderMessage?: MessageView | null;

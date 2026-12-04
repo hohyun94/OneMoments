@@ -174,6 +174,9 @@ export interface MessagePage {
 export interface ActiveDevice {
   id: string;
   userId: string;
+  /** 상대도 볼 수 있는 기기 이름 메타데이터(암호화 대상 아님). */
+  name: string;
+  platform: DevicePlatform;
   identityPublicKey: string;
   signingPublicKey: string;
   signedPreKeyId?: string | null;

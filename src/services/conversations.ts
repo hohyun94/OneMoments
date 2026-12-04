@@ -19,7 +19,7 @@ import {
 } from "../db/schema.js";
 import { AppError } from "../http/errors.js";
 import { toConversationSummary } from "../http/serializers.js";
-import type { ConversationSummary } from "../types/protocol.js";
+import type { ConversationSummary, DevicePlatform } from "../types/protocol.js";
 import { isBlockedBetween } from "./contacts.js";
 import { countMissedCallsByConversation } from "./calls.js";
 
@@ -701,6 +701,10 @@ export async function listConversations(
 export interface ActiveDeviceKey {
   id: string;
   userId: string;
+  /** 대화 참여자에게만 노출하는 기기 이름(클라이언트 신고 메타데이터, 암호화 대상 아님). */
+  name: string;
+  /** 클라이언트 신고 플랫폼. 위조 가능하므로 보안 판단에 쓰지 않는다. */
+  platform: DevicePlatform;
   identityPublicKey: string;
   signingPublicKey: string;
   signedPreKeyId: string | null;
@@ -737,6 +741,8 @@ export async function listActiveDeviceKeys(
     .select({
       id: devices.id,
       userId: devices.userId,
+      name: devices.name,
+      platform: devices.platform,
       identityPublicKey: devices.identityPublicKey,
       signingPublicKey: devices.signingPublicKey,
       signedPreKeyId: devices.signedPreKeyId,

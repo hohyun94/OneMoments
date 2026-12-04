@@ -136,4 +136,55 @@ describe("device platform metadata", () => {
     });
     expect(foreign.status).toBe(404);
   });
+  it("exposes participant device names to conversation members only", async () => {
+    const aliceClient = new TestClient(ctx.baseUrl);
+    const alice = await aliceClient.register(`meta${randomUUID().slice(0, 8)}`, createIdentity(), {
+      deviceName: "Alice laptop",
+      platform: "desktop",
+    });
+    expect(alice.status).toBe(201);
+
+    const bobClient = new TestClient(ctx.baseUrl);
+    const bob = await bobClient.register(`metab${randomUUID().slice(0, 8)}`, createIdentity(), {
+      deviceName: "Bob phone",
+      platform: "ios",
+    });
+    expect(bob.status).toBe(201);
+
+    const created = await aliceClient.request("POST", "/api/conversations", {
+      body: { peerUserId: bob.body.user.id },
+    });
+    expect(created.status).toBe(201);
+    const conversationId = created.body.conversation.id as string;
+
+    // 참여자는 상대 기기의 이름·플랫폼 메타데이터를 함께 받는다.
+    const devices = await aliceClient.request(
+      "GET",
+      `/api/conversations/${conversationId}/devices`,
+    );
+    expect(devices.status).toBe(200);
+    const bobDevice = devices.body.devices.find(
+      (device: { id: string }) => device.id === bob.body.device.id,
+    );
+    expect(bobDevice.name).toBe("Bob phone");
+    expect(bobDevice.platform).toBe("ios");
+    // 소유자 전용 필드(세션·자동 로그아웃·폐기 시각)는 내려가지 않는다.
+    expect(bobDevice).not.toHaveProperty("idleTimeoutSeconds");
+    expect(bobDevice).not.toHaveProperty("revokedAt");
+    expect(bobDevice).not.toHaveProperty("lastSeenAt");
+
+    // 비참여자는 대화 기기 목록을 볼 수 없다.
+    const outsider = new TestClient(ctx.baseUrl);
+    const outsiderRegistered = await outsider.register(
+      `out${randomUUID().slice(0, 8)}`,
+      createIdentity(),
+    );
+    expect(outsiderRegistered.status).toBe(201);
+    const forbidden = await outsider.request(
+      "GET",
+      `/api/conversations/${conversationId}/devices`,
+    );
+    expect(forbidden.status).toBe(404);
+  });
+
 });

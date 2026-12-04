@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessagesSquare, Plus } from "lucide-react";
+import { MessagesSquare, PanelLeftOpen, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -10,6 +10,7 @@ import { Button, Spinner, cn } from "../components/ui.tsx";
 import { useI18n } from "../i18n.tsx";
 import { api } from "../lib/api.ts";
 import { loadPinnedConversations, togglePinnedConversation } from "../lib/conversationPins.ts";
+import { loadSidebarCollapsed, saveSidebarCollapsed } from "../lib/sidebarLayout.ts";
 import { useRealtime } from "../realtime.tsx";
 import { useSession } from "../session.tsx";
 import type { ConversationSummary } from "../types.ts";
@@ -21,14 +22,22 @@ export function ChatPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     if (!session) {
       setPinnedIds([]);
+      setSidebarCollapsed(false);
       return;
     }
     setPinnedIds(loadPinnedConversations(session.user.id));
+    setSidebarCollapsed(loadSidebarCollapsed(session.user.id));
   }, [session]);
+
+  function toggleSidebar() {
+    if (!session) return;
+    setSidebarCollapsed(saveSidebarCollapsed(session.user.id, !sidebarCollapsed));
+  }
 
   function togglePin(id: string) {
     if (!session) return;
@@ -71,6 +80,8 @@ export function ChatPage() {
         selected={selected}
         loading={conversationsQuery.isLoading}
         isAdmin={session.user.isAdmin === true}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebar}
         onSelect={(id) => navigate(`/c/${id}`)}
         onSelectMessage={(id, messageId) => navigate(`/c/${id}?anchor=${messageId}`)}
         pinnedIds={pinnedIds}
@@ -106,6 +117,8 @@ function ChatShell({
   loading,
   isAdmin,
   deviceAlias,
+  sidebarCollapsed,
+  onToggleSidebar,
   onSelect,
   onSelectMessage,
   pinnedIds,
@@ -126,6 +139,9 @@ function ChatShell({
   selected: ConversationSummary | null;
   loading: boolean;
   isAdmin: boolean;
+  /** 데스크톱에서 좌측 대화 목록이 접혔는지. 기기 로컬에 저장된다. */
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
   onSelect: (id: string) => void;
   onSelectMessage: (id: string, messageId: string) => void;
   pinnedIds: string[];
@@ -144,9 +160,23 @@ function ChatShell({
 
   return (
     <div className="flex h-dvh overflow-hidden bg-white">
+      {sidebarCollapsed ? (
+        <div className="hidden h-full w-12 shrink-0 flex-col items-center border-r border-zinc-200 bg-white py-3 md:flex">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onToggleSidebar}
+            aria-label={t("sidebar.expand")}
+            title={t("sidebar.expand")}
+          >
+            <PanelLeftOpen className="h-4 w-4" aria-hidden />
+          </Button>
+        </div>
+      ) : null}
       <div
         className={cn(
-          "h-full w-full md:block md:w-80 md:shrink-0",
+          "h-full w-full md:shrink-0",
+          sidebarCollapsed ? "md:hidden" : "md:block md:w-80",
           selectedId ? "hidden" : "block",
         )}
       >
@@ -157,6 +187,7 @@ function ChatShell({
           deviceAlias={deviceAlias}
           connection={status}
           isAdmin={isAdmin}
+          onCollapseSidebar={onToggleSidebar}
           onSelect={onSelect}
           onSelectMessage={onSelectMessage}
           pinnedIds={pinnedIds}

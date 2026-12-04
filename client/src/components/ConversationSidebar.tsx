@@ -5,6 +5,7 @@
   Contact,
   LogOut,
   MessageSquarePlus,
+  PanelLeftClose,
   PhoneMissed,
   Pin,
   Search,
@@ -37,6 +38,7 @@ export function ConversationSidebar({
   deviceAlias,
   connection,
   isAdmin,
+  onCollapseSidebar,
   onSelect,
   onSelectMessage,
   pinnedIds,
@@ -54,6 +56,8 @@ export function ConversationSidebar({
   deviceAlias?: string | null;
   connection: RealtimeStatus;
   isAdmin: boolean;
+  /** 데스크톱에서 대화 목록을 접는다. */
+  onCollapseSidebar: () => void;
   onSelect: (conversationId: string) => void;
   onSelectMessage: (conversationId: string, messageId: string) => void;
   pinnedIds: string[];
@@ -130,19 +134,33 @@ export function ConversationSidebar({
               ) : null}
             </p>
           </div>
-          <span
-            title={t(
-              connection === "open" ? "sidebar.connection.open" : "sidebar.connection.connecting",
-            )}
-            className={cn(
-              "h-2.5 w-2.5 rounded-full",
-              connection === "open"
-                ? "bg-emerald-500"
-                : connection === "connecting"
-                  ? "bg-amber-400"
-                  : "bg-zinc-300",
-            )}
-          />
+          <div className="flex items-center gap-1">
+            <span
+              title={t(
+                connection === "open"
+                  ? "sidebar.connection.open"
+                  : "sidebar.connection.connecting",
+              )}
+              className={cn(
+                "h-2.5 w-2.5 rounded-full",
+                connection === "open"
+                  ? "bg-emerald-500"
+                  : connection === "connecting"
+                    ? "bg-amber-400"
+                    : "bg-zinc-300",
+              )}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hidden h-8 w-8 md:inline-flex"
+              onClick={onCollapseSidebar}
+              aria-label={t("sidebar.collapse")}
+              title={t("sidebar.collapse")}
+            >
+              <PanelLeftClose className="h-4 w-4" aria-hidden />
+            </Button>
+          </div>
         </div>
         <Button className="mt-4 w-full" onClick={onNewConversation}>
           <MessageSquarePlus className="h-4 w-4" aria-hidden />

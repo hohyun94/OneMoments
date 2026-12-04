@@ -61,6 +61,11 @@ describe("i18n", () => {
     expect(translate("ko", "newChat.removeMember", { name: "bob" })).toBe("bob 제거");
 
     expect(translate("en", "sidebar.newConversation")).toBe("New chat");
+    // 사이드바 접기·상대 기기 라벨
+    expect(translate("ko", "sidebar.collapse")).toBe("사이드바 접기");
+    expect(translate("ko", "sidebar.expand")).toBe("사이드바 펼치기");
+    expect(translate("ko", "chat.peerDevice", { name: "iPhone" })).toBe("상대 iPhone");
+    expect(translate("en", "chat.peerDevice", { name: "iPhone" })).toBe("Their iPhone");
     expect(translate("en", "sidebar.members", { count: 3 })).toBe("3 members");
     expect(translate("en", "newChat.removeMember", { name: "bob" })).toBe("Remove bob");
   });

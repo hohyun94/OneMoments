@@ -1577,11 +1577,27 @@ export function ChatView({
   }
 
   function deviceLabelFor(message: MessageView): string | undefined {
-    if (message.senderUserId !== currentUserId) return undefined;
     if (message.senderDeviceId === identity.deviceId) return undefined;
-    const device = ownDevicesQuery.data?.find((item) => item.id === message.senderDeviceId);
-    return device
-      ? t("chat.ownDevice", { name: device.name })
+
+    if (message.senderUserId !== currentUserId) {
+      // 1:1 대화에서만 상대 기기 이름을 표시한다(그룹은 표시가 과해 제외).
+      if (conversation.kind !== "direct") return undefined;
+      // 목록을 아직 받지 못했으면 라벨을 잠시 숨긴다(대체 문구 깜빡임 방지).
+      if (!devicesQuery.data) return undefined;
+      const peerDevice = devicesQuery.data.find(
+        (item) => item.id === message.senderDeviceId,
+      );
+      // 폐기된 기기에서 보낸 과거 메시지는 이름을 알 수 없다.
+      return peerDevice
+        ? t("chat.peerDevice", { name: peerDevice.name })
+        : t("chat.peerOtherDevice");
+    }
+
+    const ownDevice =
+      ownDevicesQuery.data?.find((item) => item.id === message.senderDeviceId) ??
+      devicesQuery.data?.find((item) => item.id === message.senderDeviceId);
+    return ownDevice
+      ? t("chat.ownDevice", { name: ownDevice.name })
       : t("chat.ownOtherDevice");
   }
 

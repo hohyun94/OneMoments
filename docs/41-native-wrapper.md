@@ -67,8 +67,14 @@ pnpm native:apk         # 디버그 APK (Windows: gradlew.bat)
 ```
 
 macOS/Linux 에서는 `cd android && ./gradlew assembleDebug` 를 쓴다.
-로컬 개발 서버(`http://10.0.2.2:3000`)로 붙일 때는 디버그 빌드에만
-`android:usesCleartextTraffic="true"` 가 적용된다(`android/app/src/debug/AndroidManifest.xml`).
+로컬 개발 서버(`http://10.0.2.2:<PORT>`, 서버 `.env` 의 `PORT` — 이 저장소 기본값은 **3900**)로
+붙일 때는 디버그 빌드에만 `android:usesCleartextTraffic="true"` 가 적용된다
+(`android/app/src/debug/AndroidManifest.xml`). 에뮬레이터의 `10.0.2.2` 는 호스트의 `127.0.0.1` 이다.
+
+```powershell
+# 예: 로컬 서버(3900)를 바라보는 디버그 APK
+$env:CAPACITOR_SERVER_URL='http://10.0.2.2:3900'; pnpm native:apk
+```
 
 ### 이 PC 의 로컬 빌드 환경 (2026-12 구축, 관리자 권한 불필요)
 
@@ -88,6 +94,37 @@ pnpm native:apk
 ```
 
 빌드 산출물: `android/app/build/outputs/apk/debug/app-debug.apk` (약 5MB).
+
+### 에뮬레이터로 실행 (2026-12 검증)
+
+이 PC 의 AVD 는 `onemoments_api37` (pixel_7 · google_apis x86_64 · API 37) 하나다.
+WHPX 가속이 동작하므로 콜드 부팅은 30초 안팎(초기 1회는 1분 안팎)이다.
+
+```powershell
+. .\scripts\android-env.ps1   # PATH 에 jdk/platform-tools/emulator 가 들어간다
+# 이 PC 에서는 기본(창 모드, GPU auto)으로 26초 안에 부팅된다.
+emulator -avd onemoments_api37 -no-snapshot
+```
+
+원인 추적이 필요하면 로그를 파일로 남긴다(창이 뜨지 않거나 즉시 죽을 때 유일한 단서).
+
+```powershell
+emulator -avd onemoments_api37 -no-snapshot -verbose `
+  2>&1 | Tee-Object .artifacts\emulator\boot.log
+```
+
+다른 터미널에서 부팅 완료를 기다린 뒤 APK 를 설치한다.
+
+```powershell
+adb wait-for-device
+adb shell getprop sys.boot_completed   # "1" 이면 부팅 완료
+adb install -r android\app\build\outputs\apk\debug\app-debug.apk
+adb shell am start -n com.onemoments.app/.MainActivity
+```
+
+- 창 모드에서 크래시가 나면 `-gpu swiftshader_indirect`(소프트웨어 렌더링)를 유지한다.
+- 부팅 직후 프로세스가 죽으면 `%TEMP%\AndroidEmulator\emu-crash-*.db` 와 `boot.log` 를 함께 본다.
+  로그 없이 실행하면(예: 출력을 버리는 방식) 원인 추적이 불가능하다.
 
 ### AGP 9 호환 패치
 
@@ -113,6 +150,10 @@ npx cap sync android      # capacitor.settings.gradle 의 .pnpm 경로 재생성
 
 - 사용자가 앱을 **강제 종료**하면 추적이 멈춘다(포그라운드 서비스도 함께 종료).
   부팅/재시작 시 자동 재개는 아직 없다.
+- **Android 13+ 알림 권한은 아직 요청하지 않는다.** 플러그인(`1.3.2`)은 알림 채널만 만들고
+  `POST_NOTIFICATIONS` 런타임 권한은 요청하지 않으므로, OS 설정에서 허용하기 전까지
+  포그라운드 서비스 알림이 **보이지 않는다**(위치 갱신·서비스 자체는 계속 동작).
+  다음 단계: `@capacitor/local-notifications` 로 권한을 요청하거나 플러그인의 요청 코드를 추가한다.
 - iOS 는 이 문서 범위가 아니다(`@capacitor/geolocation` 는 백그라운드 미지원,
   CoreLocation 의 "Always" 권한 설계가 별도로 필요).
 - 푸시는 여전히 Web Push 를 쓴다. 네이티브 알림을 쓰려면 FCM 을 별도로 붙여야 한다.

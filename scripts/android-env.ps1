@@ -15,7 +15,7 @@ if (-not (Test-Path $sdk)) { Write-Warning "Android SDK를 찾을 수 없습니�
 $env:JAVA_HOME = $jdk
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
-$env:PATH = "$jdk\bin;$sdk\platform-tools;$sdk\cmdline-tools\latest\bin;$env:PATH"
+$env:PATH = "$jdk\bin;$sdk\platform-tools;$sdk\emulator;$sdk\cmdline-tools\latest\bin;$env:PATH"
 
 Write-Host "JAVA_HOME      = $env:JAVA_HOME"
 Write-Host "ANDROID_HOME   = $env:ANDROID_HOME"

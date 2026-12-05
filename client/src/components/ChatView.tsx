@@ -21,6 +21,7 @@ import {
   Mic,
   Pencil,
   Paperclip,
+  Plus,
   Phone,
   Pin,
   Reply,
@@ -388,6 +389,8 @@ export function ChatView({
   const [searchOpen, setSearchOpen] = useState(false);
   /** 모바일: 보조 액션 시트 열림. */
   const [actionsOpen, setActionsOpen] = useState(false);
+  /** 입력창 왼쪽 도구(음성·위치·한번보기·첨부) 접기. */
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchableMessage[]>([]);
   const [searchPending, setSearchPending] = useState(false);
@@ -2621,6 +2624,70 @@ export function ChatView({
             {linkPreviewError ? (
               <p className="mb-1.5 text-[11px] text-rose-600">{linkPreviewError}</p>
             ) : null}
+            {toolsOpen ? (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-200 bg-white p-1.5">
+                {voiceSupported ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="justify-start"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      void startRecording();
+                    }}
+                    disabled={sending || editing !== null || recordingSeconds !== null}
+                    aria-label={t("chat.voiceRecord")}
+                  >
+                    <Mic className="h-4 w-4" />
+                    {t("chat.voiceRecord")}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="justify-start"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    setLocationOpen(true);
+                  }}
+                  disabled={sending || editing !== null || recordingSeconds !== null}
+                  aria-label={t("chat.locationShare")}
+                >
+                  <MapPin className="h-4 w-4" />
+                  {t("chat.locationShare")}
+                </Button>
+                <Button
+                  type="button"
+                  variant={viewOnce ? "default" : "ghost"}
+                  size="sm"
+                  className="justify-start"
+                  onClick={() => setViewOnce((value) => !value)}
+                  disabled={sending || editing !== null || recordingSeconds !== null}
+                  aria-pressed={viewOnce}
+                  aria-label={t("chat.viewOnceToggle")}
+                >
+                  <EyeOff className="h-4 w-4" />
+                  {t("chat.viewOnceToggle")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="justify-start"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  disabled={sending || editing !== null}
+                  aria-label={t("chat.attachFile")}
+                >
+                  <Paperclip className="h-4 w-4" />
+                  {t("chat.attachFile")}
+                </Button>
+              </div>
+            ) : null}
             <div className="flex items-end gap-2">
               <input
                 ref={fileInputRef}
@@ -2630,51 +2697,17 @@ export function ChatView({
                 aria-label={t("chat.pickFile")}
                 onChange={handleAttachmentChange}
               />
-              {voiceSupported ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => void startRecording()}
-                  disabled={sending || editing !== null || recordingSeconds !== null}
-                  aria-label={t("chat.voiceRecord")}
-                  title={t("chat.voiceRecordTitle")}
-                >
-                  <Mic className="h-4 w-4" />
-                </Button>
-              ) : null}
               <Button
                 type="button"
-                variant="ghost"
+                variant={toolsOpen ? "default" : "ghost"}
                 size="icon"
-                onClick={() => setLocationOpen(true)}
-                disabled={sending || editing !== null || recordingSeconds !== null}
-                aria-label={t("chat.locationShare")}
-                title={t("chat.locationTitle")}
-              >
-                <MapPin className="h-4 w-4" />
-              </Button>
-              <Button
-                type="button"
-                variant={viewOnce ? "default" : "ghost"}
-                size="icon"
-                onClick={() => setViewOnce((value) => !value)}
-                disabled={sending || editing !== null || recordingSeconds !== null}
-                aria-label={t("chat.viewOnceToggle")}
-                aria-pressed={viewOnce}
-                title={t(viewOnce ? "chat.viewOnceOnTitle" : "chat.viewOnceOffTitle")}
-              >
-                <EyeOff className="h-4 w-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => setToolsOpen((open) => !open)}
                 disabled={sending || editing !== null}
-                aria-label={t("chat.attachFile")}
+                aria-label={t("chat.moreTools")}
+                aria-expanded={toolsOpen}
+                title={t("chat.moreTools")}
               >
-                <Paperclip className="h-4 w-4" />
+                <Plus className="h-4 w-4" />
               </Button>
               <Textarea
                 ref={draftRef}

@@ -14,6 +14,7 @@ import {
   Clock,
   EyeOff,
   History,
+  MoreHorizontal,
   Images,
   Link2,
   MapPin,
@@ -385,6 +386,8 @@ export function ChatView({
   const [autoDeleteOpen, setAutoDeleteOpen] = useState(false);
   // 대화 내 검색: 로컬(IndexedDB) 인덱스에서만 찾는다.
   const [searchOpen, setSearchOpen] = useState(false);
+  /** 모바일: 보조 액션 시트 열림. */
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchableMessage[]>([]);
   const [searchPending, setSearchPending] = useState(false);
@@ -1620,7 +1623,7 @@ export function ChatView({
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col bg-zinc-50">
-      <header className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-zinc-200 bg-white px-3 py-2 [&>button]:shrink-0 md:flex-nowrap md:gap-3 md:px-5 md:py-3">
+      <header className="flex items-center gap-1 border-b border-zinc-200 bg-white px-3 py-2 [&>button]:shrink-0 md:gap-3 md:px-5 md:py-3">
         <Button
           variant="ghost"
           size="icon"
@@ -1713,6 +1716,7 @@ export function ChatView({
             )}
           </p>
         </div>
+        <div className="hidden items-center gap-1 md:flex">
         <Button
           variant="ghost"
           size="sm"
@@ -1848,7 +1852,159 @@ export function ChatView({
             {t("chat.connecting")}
           </span>
         ) : null}
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="md:hidden"
+          onClick={() => setActionsOpen((open) => !open)}
+          aria-label={t("chat.moreActions")}
+          aria-expanded={actionsOpen}
+          title={t("chat.moreActions")}
+        >
+          <MoreHorizontal className="h-4 w-4" aria-hidden />
+        </Button>
       </header>
+
+      {actionsOpen ? (
+        <div className="relative z-40 border-b border-zinc-200 bg-white px-2 py-1 md:hidden">
+          <button
+            type="button"
+            className="fixed inset-0 cursor-default"
+            aria-label={t("chat.close")}
+            onClick={() => setActionsOpen(false)}
+          />
+          <div className="relative grid grid-cols-2 gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              onClick={() => {
+                setSearchOpen((open) => !open);
+                setActionsOpen(false);
+              }}
+            >
+              <Search className="h-4 w-4" aria-hidden />
+              {t("chat.searchButton")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              onClick={() => {
+                muteMutation.mutate(!conversation.muted);
+                setActionsOpen(false);
+              }}
+              disabled={muteMutation.isPending}
+            >
+              {conversation.muted ? (
+                <BellOff className="h-4 w-4" aria-hidden />
+              ) : (
+                <Bell className="h-4 w-4" aria-hidden />
+              )}
+              {t(conversation.muted ? "chat.mutedOn" : "chat.mutedOff")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              onClick={() => {
+                setAutoDeleteOpen(true);
+                setActionsOpen(false);
+              }}
+            >
+              <Clock className="h-4 w-4" aria-hidden />
+              {t("chat.autoDeleteButton")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              onClick={() => {
+                setGalleryOpen(true);
+                setActionsOpen(false);
+              }}
+            >
+              <Images className="h-4 w-4" aria-hidden />
+              {t("chat.mediaButton")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              onClick={() => {
+                setSafetyOpen(true);
+                setActionsOpen(false);
+              }}
+              disabled={!safety}
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden />
+              {t("chat.safetyButton")}
+            </Button>
+            {isGroup ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start"
+                onClick={() => {
+                  setSettingsOpen(true);
+                  setActionsOpen(false);
+                }}
+              >
+                <Settings className="h-4 w-4" aria-hidden />
+                {t("chat.groupSettings")}
+              </Button>
+            ) : null}
+            {isGroup && conversation.isAdmin ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start"
+                onClick={() => {
+                  setMembersOpen(true);
+                  setActionsOpen(false);
+                }}
+              >
+                <UserPlus className="h-4 w-4" aria-hidden />
+                {t("chat.addMembers")}
+              </Button>
+            ) : null}
+            {canCall && call.videoEnabled ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start"
+                onClick={() => {
+                  setActionsOpen(false);
+                  void call.startCall({
+                    conversationId: conversation.id,
+                    peerUserId: peer?.id ?? "",
+                    peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
+                    media: "video",
+                  });
+                }}
+              >
+                <Video className="h-4 w-4" aria-hidden />
+                {t("chat.callVideo")}
+              </Button>
+            ) : null}
+            {!isGroup ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start"
+                onClick={() => {
+                  setCallHistoryOpen(true);
+                  setActionsOpen(false);
+                }}
+              >
+                <History className="h-4 w-4" aria-hidden />
+                {t("chat.callHistory")}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {searchOpen ? (
         <div className="border-b border-zinc-200 bg-zinc-50 px-3 py-2 md:px-5">
           <div className="flex items-center gap-2">

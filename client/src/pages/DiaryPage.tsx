@@ -1,10 +1,11 @@
-﻿import { BookOpen, Plus, RefreshCw, Trash2 } from "lucide-react";
+﻿import { ArrowLeft, BookOpen, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { RichTextEditor } from "../components/RichTextEditor.tsx";
 import { Alert, Button, Card, Spinner, cn } from "../components/ui.tsx";
 import { useI18n } from "../i18n.tsx";
-import { api } from "../lib/api.ts";
+import { ApiError, api } from "../lib/api.ts";
 import { decryptDiaryEntry, encryptDiaryEntry } from "../lib/diary.ts";
 import {
   encodeDiaryPayload,
@@ -34,6 +35,7 @@ type EntrySummary = { id: string; authorUserId: string; authorUsername: string; 
 type EntryBody = {
   id: string;
   diaryId: string;
+  clientEntryId: string | null;
   authorSigningPublicKey: string;
   ciphertext: string;
   nonce: string;
@@ -51,6 +53,7 @@ function when(value: string, locale: string): string {
 /** 일기장 — 만료 없이 보관되고 지정한 대상에게만 공개. 글은 암호문으로만 저장한다. */
 export function DiaryPage() {
   const { t, locale } = useI18n();
+  const navigate = useNavigate();
   const { identity, session } = useSession();
   const [diaries, setDiaries] = useState<DiarySummary[]>([]);
   const [detail, setDetail] = useState<DiaryDetail | null>(null);
@@ -131,6 +134,19 @@ export function DiaryPage() {
   /** 수정 중인 글 id(있으면 저장 시 PUT). */
   const [editingId, setEditingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ urls: string[]; index: number } | null>(null);
+  /** 이력 패널: 대상 글 id 와 버전 목록, 미리보기 중인 버전. */
+  const [versionsFor, setVersionsFor] = useState<string | null>(null);
+  const [versions, setVersions] = useState<
+    Array<{ id: string; versionNo: number; keyEpoch: number; createdAt: string }>
+  >([]);
+  const [versionPreview, setVersionPreview] = useState<{
+    entryId: string;
+    entryClientEntryId: string | null;
+    versionNo: number;
+    html: string;
+    refs: DiaryPhotoRef[];
+    photos: Array<{ id: string; url: string }>;
+  } | null>(null);
 
   /** 사진 선택 → 즉시 암호화 업로드. 글 저장 시 같은 clientEntryId 로 연결된다. */
   async function addPhotos(files: FileList | null) {
@@ -173,6 +189,7 @@ export function DiaryPage() {
       const plain = parseDiaryPayload(await decryptDiaryEntry(identity, body));
       setHtml(plain.html);
       setPhotos(plain.photos);
+      setDraftId(body.clientEntryId ?? crypto.randomUUID());
       setEditingId(entryId);
     } catch {
       setError(t("diary.openFailed"));
@@ -224,8 +241,9 @@ export function DiaryPage() {
       setEditingId(null);
       setDraftId(crypto.randomUUID());
       await openDiary(detail.id);
-    } catch {
-      setError(t("diary.saveFailed"));
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : "";
+      setError(code ? `${t("diary.saveFailed")} (${code})` : t("diary.saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -296,6 +314,92 @@ export function DiaryPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** 글 이력 목록 열기/닫기. */
+  async function openVersions(entryId: string) {
+    if (versionsFor === entryId) {
+      setVersionsFor(null);
+      setVersionPreview(null);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await api<{
+        versions: Array<{ id: string; versionNo: number; keyEpoch: number; createdAt: string }>;
+      }>(`/api/diaries/entries/${entryId}/versions`);
+      setVersions(data.versions);
+      setVersionsFor(entryId);
+      setVersionPreview(null);
+    } catch {
+      setError(t("diary.versionLoadFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 이력 1건을 복호화해 읽기 전용으로 보여 준다(그 시점 봉투 사용). */
+  async function openVersion(entryId: string, versionId: string) {
+    if (!identity || !detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const body = await api<{
+        id: string;
+        entryId: string;
+        versionNo: number;
+        clientEntryId: string | null;
+        authorSigningPublicKey: string;
+        ciphertext: string;
+        nonce: string;
+        signature: string;
+        keys: Parameters<typeof decryptDiaryEntry>[1]["keys"];
+      }>(`/api/diaries/entries/${entryId}/versions/${versionId}`);
+      const plain = parseDiaryPayload(
+        await decryptDiaryEntry(identity, {
+          diaryId: detail.id,
+          id: body.id,
+          clientEntryId: body.clientEntryId,
+          authorSigningPublicKey: body.authorSigningPublicKey,
+          ciphertext: body.ciphertext,
+          nonce: body.nonce,
+          signature: body.signature,
+          keys: body.keys,
+        }),
+      );
+      const photos = await Promise.all(
+        plain.photos.map(async (photo) => ({
+          id: photo.id,
+          url: await loadDiaryPhoto(photo).catch(() => ""),
+        })),
+      );
+      setVersionPreview({
+        entryId,
+        entryClientEntryId: body.clientEntryId,
+        versionNo: body.versionNo,
+        html: plain.html,
+        refs: plain.photos,
+        photos: photos.filter((photo) => photo.url.length > 0),
+      });
+    } catch {
+      setError(t("diary.versionLoadFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 이 버전 내용을 편집기로 불러온다(저장하면 새 버전이 쌓인다). */
+  function restoreVersion() {
+    if (!versionPreview) return;
+    const entry = entries.find((item) => item.id === versionPreview.entryId);
+    setHtml(versionPreview.html);
+    setPhotos(versionPreview.refs);
+    setEditingId(versionPreview.entryId);
+    setDraftId(versionPreview.entryClientEntryId ?? entry?.id ?? crypto.randomUUID());
+    setVersionPreview(null);
+    setVersionsFor(null);
+    setNotice(t("diary.versionRestored"));
   }
 
   async function deleteEntry(entryId: string) {
@@ -387,10 +491,16 @@ export function DiaryPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">
       <header className="flex items-center justify-between gap-2">
-        <h1 className="flex items-center gap-2 text-lg font-semibold text-zinc-900">
-          <BookOpen className="h-5 w-5 text-accent-600" aria-hidden />
-          {t("diary.title")}
-        </h1>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => navigate("/")} aria-label={t("diary.backToChat")}>
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            {t("diary.backToChat")}
+          </Button>
+          <h1 className="flex items-center gap-2 text-lg font-semibold text-zinc-900">
+            <BookOpen className="h-5 w-5 text-accent-600" aria-hidden />
+            {t("diary.title")}
+          </h1>
+        </div>
         <Button
           variant="outline"
           size="sm"
@@ -770,6 +880,15 @@ export function DiaryPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label={t("diary.history")}
+                        disabled={entry.authorUserId !== session?.user.id && !detail.isOwner}
+                        onClick={() => void openVersions(entry.id)}
+                      >
+                        {t("diary.history")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         aria-label={t("diary.delete")}
                         onClick={() => void deleteEntry(entry.id)}
                       >
@@ -809,6 +928,64 @@ export function DiaryPage() {
                             className="h-24 w-24 cursor-pointer rounded-lg border border-zinc-200 object-cover"
                           />
                         ))}
+                      </div>
+                    ) : null}
+                    {versionsFor === entry.id ? (
+                      <div className="mt-2 rounded-lg border border-zinc-200 bg-white p-2">
+                        <p className="px-1 text-[11px] font-medium text-zinc-500">
+                          {t("diary.versionTitle")}
+                        </p>
+                        {versions.length === 0 ? (
+                          <p className="px-1 py-2 text-xs text-zinc-400">{t("diary.versionEmpty")}</p>
+                        ) : (
+                          <ul className="mt-1 space-y-1">
+                            {versions.map((version) => (
+                              <li key={version.id} className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void openVersion(entry.id, version.id)}
+                                  className="min-w-0 flex-1 rounded px-1 py-1 text-left text-xs text-zinc-700 hover:bg-zinc-50"
+                                >
+                                  {t("diary.versionLabel", { no: version.versionNo })} ·{" "}
+                                  {when(version.createdAt, locale)}
+                                </button>
+                                {versionPreview?.versionNo === version.versionNo ? (
+                                  <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] text-accent-700">
+                                    {t("diary.versionViewing")}
+                                  </span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {versionPreview && versionPreview.entryId === entry.id ? (
+                          <div className="mt-2 border-t border-zinc-100 pt-2">
+                            <div
+                              className="rounded bg-zinc-50 px-3 py-2 text-sm leading-relaxed text-zinc-800 [&_a]:text-accent-700 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 [&_blockquote]:pl-3 [&_h2]:text-base [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_ol_li]:list-decimal [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-white [&_pre]:px-2 [&_pre]:py-1.5 [&_pre]:font-mono [&_pre]:text-xs"
+                              aria-label={t("diary.versionTitle")}
+                              dangerouslySetInnerHTML={{
+                                __html: sanitizeDiaryHtml(versionPreview.html),
+                              }}
+                            />
+                            {versionPreview.photos.length > 0 ? (
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {versionPreview.photos.map((photo) => (
+                                  <img
+                                    key={photo.id}
+                                    src={photo.url}
+                                    alt={t("diary.photo")}
+                                    className="h-20 w-20 rounded border border-zinc-200 object-cover"
+                                  />
+                                ))}
+                              </div>
+                            ) : null}
+                            <div className="mt-2 flex justify-end">
+                              <Button size="sm" variant="outline" onClick={restoreVersion}>
+                                {t("diary.restoreVersion")}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
                     ) : null}
                   </li>

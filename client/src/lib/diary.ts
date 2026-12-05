@@ -1,4 +1,4 @@
-import { decryptMessage, encryptMessage, type StoredIdentity } from "./crypto/index.ts";
+﻿import { decryptMessage, encryptMessage, type StoredIdentity } from "./crypto/index.ts";
 
 /**
  * 일기장 암호화/복호화.
@@ -35,6 +35,8 @@ export interface DiaryEntryKey {
 export interface DiaryEntryCiphertext {
   diaryId: string;
   id: string;
+  /** 서명 검증에 쓰는 멱등 키(작성 시 사용한 값). 서버가 함께 내려준다. */
+  clientEntryId?: string | null;
   ciphertext: string;
   nonce: string;
   signature: string;
@@ -56,10 +58,14 @@ export async function encryptDiaryEntry(input: {
   signature: string;
   keys: DiaryEntryKey[];
 }> {
-  const devices = input.devices.filter((device) => device.identityPublicKey.length > 0);
-  if (devices.length === 0) {
+  const deduped = [
+    ...new Map(input.devices.filter((device) => device.identityPublicKey.length > 0).map((device) => [device.id, device])).values(),
+  ];
+  if (deduped.length === 0) {
     throw new Error("공유할 기기가 없습니다. 대상자의 기기 등록을 확인해 주세요.");
   }
+  // 서버 봉투 상한(기본 50)을 넘지 않도록 기기 수를 제한한다.
+  const devices = deduped.slice(0, 40);
   const clientEntryId = input.clientEntryId ?? crypto.randomUUID();
   const payload = await encryptMessage({
     identity: input.identity,
@@ -97,7 +103,7 @@ export async function decryptDiaryEntry(
     identity,
     message: {
       conversationId: entry.diaryId,
-      clientMessageId: entry.id,
+      clientMessageId: entry.clientEntryId ?? entry.id,
       ciphertext: entry.ciphertext,
       nonce: entry.nonce,
       signature: entry.signature,

@@ -1638,7 +1638,7 @@ export function ChatView({
           userId={peer?.id}
           avatarUpdatedAt={peer?.avatarUpdatedAt}
         />
-        <div className="min-w-0 flex-1 basis-[10rem]">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <h2
               className={cn(
@@ -1716,6 +1716,65 @@ export function ChatView({
             )}
           </p>
         </div>
+        <div className="ml-auto flex items-center gap-0.5 md:hidden">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => muteMutation.mutate(!conversation.muted)}
+            aria-label={t(conversation.muted ? "chat.muteOff" : "chat.muteOn")}
+            aria-pressed={conversation.muted}
+            disabled={muteMutation.isPending}
+          >
+            {conversation.muted ? (
+              <BellOff className="h-4 w-4" aria-hidden />
+            ) : (
+              <Bell className="h-4 w-4" aria-hidden />
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSearchOpen((open) => !open)}
+            aria-label={t("chat.searchLabel")}
+            aria-pressed={searchOpen}
+          >
+            <Search className="h-4 w-4" aria-hidden />
+          </Button>
+          {canCall ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                void call.startCall({
+                  conversationId: conversation.id,
+                  peerUserId: peer?.id ?? "",
+                  peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
+                })
+              }
+              aria-label={t("chat.callAudio")}
+            >
+              <Phone className="h-4 w-4" aria-hidden />
+            </Button>
+          ) : null}
+          {canCall && call.videoEnabled ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                void call.startCall({
+                  conversationId: conversation.id,
+                  peerUserId: peer?.id ?? "",
+                  peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
+                  media: "video",
+                })
+              }
+              aria-label={t("chat.callVideo")}
+            >
+              <Video className="h-4 w-4" aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+
         <div className="hidden items-center gap-1 md:flex">
         <Button
           variant="ghost"
@@ -1880,35 +1939,6 @@ export function ChatView({
               size="sm"
               className="justify-start"
               onClick={() => {
-                setSearchOpen((open) => !open);
-                setActionsOpen(false);
-              }}
-            >
-              <Search className="h-4 w-4" aria-hidden />
-              {t("chat.searchButton")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-start"
-              onClick={() => {
-                muteMutation.mutate(!conversation.muted);
-                setActionsOpen(false);
-              }}
-              disabled={muteMutation.isPending}
-            >
-              {conversation.muted ? (
-                <BellOff className="h-4 w-4" aria-hidden />
-              ) : (
-                <Bell className="h-4 w-4" aria-hidden />
-              )}
-              {t(conversation.muted ? "chat.mutedOn" : "chat.mutedOff")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-start"
-              onClick={() => {
                 setAutoDeleteOpen(true);
                 setActionsOpen(false);
               }}
@@ -1967,25 +1997,6 @@ export function ChatView({
               >
                 <UserPlus className="h-4 w-4" aria-hidden />
                 {t("chat.addMembers")}
-              </Button>
-            ) : null}
-            {canCall && call.videoEnabled ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="justify-start"
-                onClick={() => {
-                  setActionsOpen(false);
-                  void call.startCall({
-                    conversationId: conversation.id,
-                    peerUserId: peer?.id ?? "",
-                    peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
-                    media: "video",
-                  });
-                }}
-              >
-                <Video className="h-4 w-4" aria-hidden />
-                {t("chat.callVideo")}
               </Button>
             ) : null}
             {!isGroup ? (

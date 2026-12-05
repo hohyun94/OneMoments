@@ -10,6 +10,7 @@
   Pin,
   Search,
   ShieldAlert,
+  Navigation,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -370,6 +371,14 @@ export function ConversationSidebar({
         >
           <BookOpen className="h-4 w-4" aria-hidden />
           {t("nav.diary")}
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => navigate("/live")}
+        >
+          <Navigation className="h-4 w-4" aria-hidden />
+          {t("live.nav")}
         </Button>
         {isAdmin ? (
           <Button variant="ghost" className="w-full justify-start" onClick={onOpenAdmin}>

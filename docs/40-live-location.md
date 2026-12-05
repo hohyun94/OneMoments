@@ -1,0 +1,65 @@
+# 40 · 실시간 위치 공유 (웹 포그라운드)
+
+## 목적
+
+기존 `30-location-share.md` 는 **한 번 찍은 위치**를 메시지 하나로 보낸다. 이 문서는
+**일정 시간 동안 계속 갱신되는 위치**를 정해진 사람에게만 보여주는 세션 기능을 설명한다.
+
+## 범위
+
+- 웹(포그라운드)만 지원한다. 탭이 닫히거나 화면이 꺼지면 갱신이 멈춘다.
+- 항상 켜지는 백그라운드 추적은 네이티브 앱(Android `ACCESS_BACKGROUND_LOCATION` +
+  포그라운드 서비스)이 필요하므로 이 문서의 범위가 아니다.
+- OS 위임(Google Maps·Apple Find My 실시간 공유 링크)은 앱에서만 만들 수 있으므로,
+  화면에서 해당 앱을 여는 진입점만 제공한다(링크는 사용자가 대화에 붙여넣는다).
+
+## 프라이버시 모델
+
+- 좌표는 **암호문 안에만** 존재한다. 서버는 위경도를 저장·조회할 수 없다.
+- 위치 1건은 기존 봉투 경로(`encryptMessage`)를 그대로 쓴다.
+  - `conversationId` = 공유 세션 id, `clientMessageId` = 지점 id
+  - 본문은 `onemoments:location:v1:` base64(JSON) — `30-location-share.md` 와 동일 형식
+- 봉투는 **참여자(소유자+시청자)의 활성 기기**에만 만들 수 있다. 서버가
+  `location_points`/`location_point_keys` 저장 시 검증하며, 목록 밖 기기 봉투는 400 이다.
+- 작성자는 자기 현재 기기 봉투를 반드시 포함해야 한다(`MISSING_AUTHOR_ENVELOPE`).
+- 조회는 **내 기기 봉투가 있는 지점만** 돌려준다. 시청자에서 제외되면 새 지점을 읽을 수 없다.
+
+## 스키마
+
+| 테이블 | 역할 |
+| --- | --- |
+| `location_shares` | 세션(소유자, 이름, `expires_at`, `revoked_at`) |
+| `location_share_viewers` | 시청자 목록(PK `share_id`+`user_id`) |
+| `location_points` | 위치 1건의 암호문·논스·서명(`author_user_id`+`client_point_id` 유니크) |
+| `location_point_keys` | 지점별 수신 기기 봉투(PK `point_id`+`recipient_device_id`) |
+
+마이그레이션: `0043_lucky_texas_twister.sql`
+
+## API
+
+모두 세션 인증. 쓰기(POST/DELETE)는 CSRF 토큰이 필요하다.
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| POST | `/api/location-shares` | 세션 생성(`viewerUserIds`, `ttlMinutes`, `label?`) |
+| GET | `/api/location-shares` | 내가 볼 수 있는 활성 세션 목록 |
+| GET | `/api/location-shares/:id` | 참여자·활성 기기(봉투 생성용) |
+| POST | `/api/location-shares/:id/points` | 위치 1건 전송(암호문) |
+| GET | `/api/location-shares/:id/points?since=` | 내 기기 봉투가 있는 지점(최신순, 최대 200) |
+| DELETE | `/api/location-shares/:id` | 공유 중지(소유자만) |
+
+제한: 시청자 최대 20명, TTL 5분~24시간, 위치 전송 120회/분(클라이언트는 30초 간격).
+
+## 클라이언트
+
+- `/live` 화면(`LiveLocationPage`): 대상 선택 → 시작 → `watchPosition` 추적 →
+  30초마다 1건 전송. 목록은 15초 주기로 새 지점을 가져와 최신 1건을 복호화해 보여준다.
+- 위치 전송은 `pushLivePoint`, 복호화는 `decryptLivePoint`(`client/src/lib/liveLocation.ts`).
+- 복호화 실패(내 봉투 없음/서명 불일치)는 조용히 무시하고 "아직 위치를 받지 못했습니다" 로 표시한다.
+
+## 만료·중지
+
+- `expires_at` 이 지나면 목록에서 사라지고, 전송은 `403` 이다.
+- 소유자가 중지하면 `revoked_at` 이 채워지고 즉시 목록에서 빠진다.
+- 지점 암호문은 세션 종료 후에도 남는다(수신자는 계속 열람 가능). 완전 삭제가 필요하면
+  세션 삭제 시 `ON DELETE CASCADE` 로 함께 지운다.

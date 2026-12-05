@@ -16,6 +16,13 @@ const AdminPage = lazy(() =>
   import("./pages/AdminPage.tsx").then((module) => ({ default: module.AdminPage })),
 );
 
+// 실시간 위치 공유(화면이 켜져 있는 동안만 갱신).
+const LiveLocationPage = lazy(() =>
+  import("./pages/LiveLocationPage.tsx").then((module) => ({
+    default: module.LiveLocationPage,
+  })),
+);
+
 // Moments 화면도 필요할 때만 로드한다.
 const DiaryPage = lazy(() =>
   import("./pages/DiaryPage.tsx").then((module) => ({
@@ -108,6 +115,14 @@ export function App() {
           element={
             <Suspense fallback={<Splash />}>
               <DiaryPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/live"
+          element={
+            <Suspense fallback={<Splash />}>
+              <LiveLocationPage />
             </Suspense>
           }
         />

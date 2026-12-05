@@ -57,6 +57,52 @@ export function requestCurrentLocation(
   });
 }
 
+type WatchGeolocationLike = Pick<Geolocation, "watchPosition" | "clearWatch">;
+
+export interface WatchLocationOptions {
+  timeoutMs?: number;
+  enableHighAccuracy?: boolean;
+  /** 위치가 갱신될 때마다 호출된다. */
+  onLocation: (location: CurrentLocation) => void;
+  onError?: (code: LocationFailure) => void;
+  /** 테스트 주입용. 기본은 `navigator.geolocation`. */
+  geolocation?: WatchGeolocationLike | null;
+}
+
+/**
+ * 위치를 계속 추적한다(웹에서는 화면이 켜져 있는 동안만 유효).
+ * 반환값을 호출하면 추적을 중단한다.
+ */
+export function watchLocation(options: WatchLocationOptions): () => void {
+  const geolocation =
+    options.geolocation ??
+    (typeof navigator !== "undefined" && navigator.geolocation ? navigator.geolocation : null);
+  if (!geolocation) {
+    options.onError?.("unsupported");
+    return () => undefined;
+  }
+  const watchId = geolocation.watchPosition(
+    (position) => {
+      options.onLocation({
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+      });
+    },
+    (error) => {
+      const code: LocationFailure =
+        error.code === 1 ? "denied" : error.code === 3 ? "timeout" : "unavailable";
+      options.onError?.(code);
+    },
+    {
+      enableHighAccuracy: options.enableHighAccuracy ?? true,
+      timeout: options.timeoutMs ?? 20_000,
+      maximumAge: 5_000,
+    },
+  );
+  return () => geolocation.clearWatch(watchId);
+}
+
 export function locationFailureMessage(code: LocationFailure): string {
   switch (code) {
     case "unsupported":

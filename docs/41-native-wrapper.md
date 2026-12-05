@@ -1,0 +1,79 @@
+# 41 · 안드로이드 래퍼 (Capacitor) + 백그라운드 위치 공유
+
+## 목적
+
+`40-live-location.md` 의 실시간 위치 공유는 웹에서 **화면이 켜져 있는 동안만** 갱신된다.
+이 문서는 같은 기능을 화면이 꺼져 있어도 이어가기 위한 **안드로이드 래퍼**를 설명한다.
+
+## 왜 번들이 아니라 원격 오리진인가
+
+이 앱은 세션 쿠키·CSRF 토큰·WebSocket 을 모두 **same-origin** 전제로 쓴다.
+번들된 정적 파일을 `file://`/`capacitor://localhost` 로 띄우면 `/api/*` 요청이 앱 내부로 가고
+쿠키도 서버와 공유되지 않는다. 따라서 WebView 가 **호스팅된 웹 오리진을 그대로 로드**한다.
+
+```bash
+CAPACITOR_SERVER_URL=https://onemoments.example.com pnpm native:sync
+```
+
+`CAPACITOR_SERVER_URL` 이 없으면 `client/dist` 번들만 담긴다(오프라인 셸 확인용, 로그인 불가).
+
+## 구조
+
+| 파일 | 역할 |
+| --- | --- |
+| `capacitor.config.ts` | 앱 id/이름, `webDir=client/dist`, `server.url`(env) |
+| `android/` | `npx cap add android` 생성물(커밋 대상, 빌드 산출물 제외) |
+| `client/src/lib/nativeLocation.ts` | 웹/네이티브 위치 추적 추상화 |
+| `client/src/pages/LiveLocationPage.tsx` | "화면이 꺼져도 계속 공유" 토글(네이티브에서만 노출) |
+
+네이티브 추적은 `@capacitor-community/background-geolocation` 을 쓴다.
+`backgroundMessage` 를 지정하면 **포그라운드 서비스**(`foregroundServiceType="location"`)가
+알림을 띄우고 백그라운드에서도 위치 이벤트를 JS 로 전달한다.
+
+## 권한
+
+1. `POST_NOTIFICATIONS` (Android 13+) — 포그라운드 서비스 알림
+2. `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` — 플러그인 매니페스트가 병합
+3. `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` — 플러그인 매니페스트가 병합
+4. `ACCESS_BACKGROUND_LOCATION` — **앱 매니페스트**(`android/app/src/main/AndroidManifest.xml`)에 직접 선언
+
+Android 11+ 는 "앱 사용 중" 위치와 "항상 허용" 을 **분리해서** 요청해야 한다.
+플러그인의 `requestPermissions: true` 가 1차(사용 중) 프롬프트를 띄우고, 사용자가
+"항상 허용" 을 고르지 않으면 OS 설정에서 직접 바꿔야 한다. 화면의 **앱 설정 열기**
+버튼이 `BackgroundGeolocation.openSettings()` 로 그 경로를 연다.
+
+### Google Play 정책
+
+백그라운드 위치는 **민감 권한**이다. 제출 시 다음이 필요하다.
+
+- 앱 내 **명확한 고지**(prominent disclosure): 무엇을, 왜, 언제 수집하는지 + 명시적 동의.
+  현재 고지 문구는 `/live` 화면의 토글 설명과 알림 문구(`live.background*` 키)에 있다.
+- Play Console 의 "백그라운드 위치 액세스" 선언 + 데모 영상.
+- 위치 권한이 없어도 **다른 기능은 모두 동작**해야 한다(현재 그렇다).
+
+## 개인정보·키 처리
+
+- 좌표는 여전히 **암호문만** 서버로 간다(`40-live-location.md` 와 동일 봉투 경로).
+- 지점마다 참여자 기기 봉투를 새로 만들기 때문에 **세션 대칭키를 Keystore 에 둘 필요가 없다**.
+  기기 신원키는 WebView 의 IndexedDB(같은 오리진)에 있고, 앱을 다시 켜면 그대로 복호화된다.
+- 알림 문구에는 좌표·상대 이름을 넣지 않는다("실시간 위치를 공유하고 있어요").
+
+## 빌드
+
+```bash
+pnpm native:sync        # client 빌드 + cap sync android
+pnpm native:open        # Android Studio 로 열기
+pnpm native:apk         # 디버그 APK (Windows: gradlew.bat)
+```
+
+macOS/Linux 에서는 `cd android && ./gradlew assembleDebug` 를 쓴다.
+로컬 개발 서버(`http://10.0.2.2:3000`)로 붙일 때는 디버그 빌드에만
+`android:usesCleartextTraffic="true"` 가 적용된다(`android/app/src/debug/AndroidManifest.xml`).
+
+## 제한
+
+- 사용자가 앱을 **강제 종료**하면 추적이 멈춘다(포그라운드 서비스도 함께 종료).
+  부팅/재시작 시 자동 재개는 아직 없다.
+- iOS 는 이 문서 범위가 아니다(`@capacitor/geolocation` 는 백그라운드 미지원,
+  CoreLocation 의 "Always" 권한 설계가 별도로 필요).
+- 푸시는 여전히 Web Push 를 쓴다. 네이티브 알림을 쓰려면 FCM 을 별도로 붙여야 한다.

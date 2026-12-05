@@ -29,3 +29,16 @@ backups/
 .web*.err
 .DS_Store
 package-lock.json
+
+# Capacitor / Android (생성물은 커밋하지 않는다)
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/google-services.json
+*.jks
+*.keystore

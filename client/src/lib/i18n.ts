@@ -599,6 +599,10 @@ const ko: Dictionary = {
   "live.osApple": "Find My 안내",
   "live.decryptFailed": "이 기기에서는 이 위치를 읽을 수 없습니다.",
   "live.failed": "공유를 시작하지 못했습니다.",
+  "live.background": "화면이 꺼져도 계속 공유",
+  "live.backgroundNote": "알림 표시와 백그라운드 위치 권한이 필요합니다.",
+  "live.backgroundNotify": "실시간 위치를 공유하고 있어요",
+  "live.openSettings": "앱 설정 열기",
   "call.empty": "통화 기록이 없습니다.",
 
   "call.videoTitle": "영상 통화",
@@ -1660,6 +1664,10 @@ const en: Dictionary = {
   "live.osApple": "About Find My",
   "live.decryptFailed": "This device cannot read this location.",
   "live.failed": "Could not start sharing.",
+  "live.background": "Keep sharing when the screen is off",
+  "live.backgroundNote": "Requires a notification and background location permission.",
+  "live.backgroundNotify": "Sharing your live location",
+  "live.openSettings": "Open app settings",
   "call.empty": "No call history yet.",
 
   "call.videoTitle": "Video call",

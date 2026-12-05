@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  개발용(디버그) 빌드에서만 http 로컬 서버(예: http://10.0.2.2:3000) 접속을 허용한다.
+  릴리스 빌드는 https 만 사용한다.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>

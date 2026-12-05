@@ -10,9 +10,14 @@ import { formatRelativeTime } from "../lib/format.ts";
 import {
   LocationRequestError,
   locationFailureMessage,
-  watchLocation,
   type CurrentLocation,
 } from "../lib/geolocation.ts";
+import {
+  isNativeApp,
+  openLocationSettings,
+  startLocationWatch,
+  supportsBackgroundLocation,
+} from "../lib/nativeLocation.ts";
 import {
   createLiveShare,
   decryptLivePoint,
@@ -95,18 +100,37 @@ export function LiveLocationPage() {
 
   const latestRef = useRef<CurrentLocation | null>(null);
   const lastPushRef = useRef(0);
+  const native = isNativeApp();
+  const canBackground = supportsBackgroundLocation();
+  const [background, setBackground] = useState(canBackground);
 
-  // 공유 중이면 위치를 계속 추적한다(화면이 켜져 있는 동안만).
+  // 공유 중이면 위치를 계속 추적한다(웹: 화면 켜진 동안, 앱: 백그라운드 가능).
   useEffect(() => {
     if (!sharingId) return;
-    return watchLocation({
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void startLocationWatch({
+      background,
+      backgroundTitle: t("live.title"),
+      backgroundMessage: t("live.backgroundNotify"),
       onLocation: (next) => {
         latestRef.current = next;
         setMyLocation(next);
       },
       onError: (code) => setError(locationFailureMessage(code)),
-    });
-  }, [sharingId]);
+    })
+      .then((dispose) => {
+        if (cancelled) dispose();
+        else stop = dispose;
+      })
+      .catch(() => {
+        if (!cancelled) setError(t("live.failed"));
+      });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [sharingId, background, t]);
 
   // 30초에 한 번만 전송한다(배터리·서버 부하·프라이버시).
   useEffect(() => {
@@ -256,9 +280,21 @@ export function LiveLocationPage() {
       </div>
 
       {error ? (
-        <p data-testid="live-error" className="text-sm text-red-600">
-          {error}
-        </p>
+        <div className="space-y-1.5">
+          <p data-testid="live-error" className="text-sm text-red-600">
+            {error}
+          </p>
+          {native ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void openLocationSettings()}
+            >
+              {t("live.openSettings")}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
 
       <Card className="space-y-3 p-4">
@@ -317,6 +353,22 @@ export function LiveLocationPage() {
             />
           </div>
         </div>
+        {canBackground ? (
+          <label className="flex items-start gap-2 text-xs text-zinc-600">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-current"
+              checked={background}
+              onChange={(event) => setBackground(event.target.checked)}
+              data-testid="live-background"
+            />
+            <span>
+              <span className="font-medium text-zinc-800">{t("live.background")}</span>
+              <br />
+              {t("live.backgroundNote")}
+            </span>
+          </label>
+        ) : null}
         <div className="flex justify-end">
           <Button
             type="button"

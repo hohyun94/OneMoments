@@ -39,6 +39,9 @@ android/local.properties
 android/app/src/main/assets/public/
 android/app/src/main/assets/capacitor.config.json
 android/app/src/main/assets/capacitor.plugins.json
+# cap sync 가 매번 다시 만드는 파일(설치 경로 해시가 들어가 커밋하면 깨지기 쉽다)
+android/capacitor.settings.gradle
+android/app/capacitor.build.gradle
 android/app/google-services.json
 *.jks
 *.keystore

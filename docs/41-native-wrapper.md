@@ -70,6 +70,45 @@ macOS/Linux 에서는 `cd android && ./gradlew assembleDebug` 를 쓴다.
 로컬 개발 서버(`http://10.0.2.2:3000`)로 붙일 때는 디버그 빌드에만
 `android:usesCleartextTraffic="true"` 가 적용된다(`android/app/src/debug/AndroidManifest.xml`).
 
+### 이 PC 의 로컬 빌드 환경 (2026-12 구축, 관리자 권한 불필요)
+
+| 구성 | 경로 / 버전 |
+| --- | --- |
+| JDK | `C:\H_PROJECT\tools\jdk21` — Microsoft OpenJDK **21.0.13.1** (zip 포터블) |
+| Android SDK | `C:\H_PROJECT\tools\android-sdk` — platform-tools, `platforms;android-37.0`·`android-36`, `build-tools;37.0.0`·`36.0.0` |
+| Gradle | wrapper **9.8.2** (자동 다운로드, `~/.gradle`) |
+| AGP | **9.4.1** (`android/build.gradle`) |
+| SDK 위치 | `android/local.properties` (gitignore) |
+
+세션 환경 변수는 아래로 잡는다(이미 사용자 환경 변수로도 등록됨).
+
+```powershell
+. .\scripts\android-env.ps1
+pnpm native:apk
+```
+
+빌드 산출물: `android/app/build/outputs/apk/debug/app-debug.apk` (약 5MB).
+
+### AGP 9 호환 패치
+
+`@capacitor-community/background-geolocation@1.3.2` 의 `android/build.gradle` 은
+레거시 DSL(`getDefaultProguardFile('proguard-android.txt')`, `lintOptions`, 자체 AGP 8.0 classpath)을
+써서 AGP 9 에서 평가 단계에 실패한다. `patches/` 의 pnpm 패치로 다음을 바꿔 적용했다.
+
+- `buildscript { classpath 'com.android.tools.build:gradle:8.0.0' }` 제거(루트 AGP 사용)
+- `compileSdkVersion`/`minSdkVersion`/`targetSdkVersion` → `compileSdk`/`minSdk`/`targetSdk`
+- `proguard-android.txt` → `proguard-android-optimize.txt`
+- `lintOptions {}` → `lint {}`
+
+패치를 갱신하려면:
+
+```bash
+pnpm patch @capacitor-community/background-geolocation@1.3.2
+# ... 파일 수정 ...
+pnpm patch-commit <출력된 임시 경로>
+npx cap sync android      # capacitor.settings.gradle 의 .pnpm 경로 재생성
+```
+
 ## 제한
 
 - 사용자가 앱을 **강제 종료**하면 추적이 멈춘다(포그라운드 서비스도 함께 종료).

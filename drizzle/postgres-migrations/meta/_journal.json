@@ -302,6 +302,13 @@
       "when": 1796011439621,
       "tag": "0042_tiny_junta",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796471993107,
+      "tag": "0043_lucky_texas_twister",
+      "breakpoints": true
     }
   ]
 }

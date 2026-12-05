@@ -482,3 +482,25 @@ export const createDiaryEntryBodySchema = z.object({
   signature: z.string().min(1),
   keys: z.array(z.unknown()).min(1),
 });
+
+export const createLocationShareBodySchema = z.object({
+  viewerUserIds: z.array(z.string().uuid()).min(1).max(20),
+  ttlMinutes: z.number().int().min(5).max(1440),
+  label: z.string().trim().max(40).optional(),
+});
+
+export const locationShareParamsSchema = z.object({ shareId: z.string().uuid() });
+
+export const createLocationPointBodySchema = z.object({
+  clientPointId: z.string().uuid(),
+  ciphertext: z.string().min(1),
+  nonce: z.string().min(1),
+  signature: z.string().min(1),
+  keys: z.array(z.unknown()).min(1),
+});
+
+export const locationPointsQuerySchema = z.object({
+  since: z.string().datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+

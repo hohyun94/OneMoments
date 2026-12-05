@@ -1062,7 +1062,100 @@ export const diaryEntryVersions = pgTable(
   ],
 );
 
-export type DiaryRow = typeof diaries.$inferSelect;
+/**
+ * 실시간 위치 공유 세션.
+ *
+ * - 소유자가 **시청자(대상)** 와 TTL 을 정해 세션을 만들고, 만료·중지로 종료한다.
+ * - 위치 좌표는 **암호문만** 저장한다(수신자 기기 봉투로 감쌈). 서버는 좌표를 모른다.
+ * - 웹에서는 화면이 켜져 있는 동안만 갱신된다(백그라운드 상시는 네이티브 앱 필요).
+ */
+export const locationShares = pgTable(
+  "location_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** 표시용 이름(선택). */
+    label: text("label"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("location_shares_owner_idx").on(table.ownerUserId)],
+);
+
+/** 공유 세션의 시청자. */
+export const locationShareViewers = pgTable(
+  "location_share_viewers",
+  {
+    shareId: uuid("share_id")
+      .notNull()
+      .references(() => locationShares.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shareId, table.userId] }),
+    index("location_share_viewers_user_idx").on(table.userId),
+  ],
+);
+
+/** 위치 1건(암호문). 좌표는 ciphertext 안에만 있다. */
+export const locationPoints = pgTable(
+  "location_points",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shareId: uuid("share_id")
+      .notNull()
+      .references(() => locationShares.id, { onDelete: "cascade" }),
+    authorUserId: uuid("author_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    authorDeviceId: uuid("author_device_id")
+      .notNull()
+      .references(() => devices.id),
+    authorSigningPublicKey: text("author_signing_public_key").notNull(),
+    clientPointId: uuid("client_point_id").notNull(),
+    ciphertext: text("ciphertext").notNull(),
+    nonce: text("nonce").notNull(),
+    signature: text("signature").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("location_points_client_uq").on(table.authorUserId, table.clientPointId),
+    index("location_points_share_created_idx").on(table.shareId, table.createdAt),
+  ],
+);
+
+/** 위치 1건의 수신 기기별 봉투. */
+export const locationPointKeys = pgTable(
+  "location_point_keys",
+  {
+    pointId: uuid("point_id")
+      .notNull()
+      .references(() => locationPoints.id, { onDelete: "cascade" }),
+    recipientDeviceId: uuid("recipient_device_id")
+      .notNull()
+      .references(() => devices.id),
+    ephemeralPublicKey: text("ephemeral_public_key"),
+    ratchetPublicKey: text("ratchet_public_key"),
+    previousChainLength: integer("previous_chain_length"),
+    messageNumber: integer("message_number"),
+    senderIdentityPublicKey: text("sender_identity_public_key"),
+    signedPreKeyId: text("signed_pre_key_id"),
+    oneTimePreKeyId: text("one_time_pre_key_id"),
+    wrappedKey: text("wrapped_key"),
+    wrapNonce: text("wrap_nonce"),
+    version: integer("version").notNull().default(1),
+  },
+  (table) => [primaryKey({ columns: [table.pointId, table.recipientDeviceId] })],
+);
+
+export type LocationShareRow = typeof locationShares.$inferSelect;
+export type LocationPointRow = typeof locationPoints.$inferSelect;
 export type DiaryEntryVersionRow = typeof diaryEntryVersions.$inferSelect;
 export type DiaryAttachmentRow = typeof diaryAttachments.$inferSelect;
 export type DiaryAudienceRow = typeof diaryAudience.$inferSelect;

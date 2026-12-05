@@ -1620,7 +1620,7 @@ export function ChatView({
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col bg-zinc-50">
-      <header className="flex items-center gap-3 border-b border-zinc-200 bg-white px-3 py-3 md:px-5">
+      <header className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-zinc-200 bg-white px-3 py-2 [&>button]:shrink-0 md:flex-nowrap md:gap-3 md:px-5 md:py-3">
         <Button
           variant="ghost"
           size="icon"
@@ -1635,7 +1635,7 @@ export function ChatView({
           userId={peer?.id}
           avatarUpdatedAt={peer?.avatarUpdatedAt}
         />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[10rem]">
           <div className="flex items-center gap-1">
             <h2
               className={cn(

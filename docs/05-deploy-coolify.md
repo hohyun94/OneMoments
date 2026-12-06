@@ -94,6 +94,7 @@ docker exec -i <postgres-container> pg_restore -U "$POSTGRES_USER" -d "$POSTGRES
 | 로그인 후 쿠키가 안 붙음 | HTTPS 여부, `COOKIE_SECURE=true`, 프록시에서 `X-Forwarded-Proto` 전달 |
 | CSRF 403 | 클라이언트가 `x-csrf-token` 을 보내는지, Origin이 `CORS_ORIGINS`와 일치하는지 |
 | 마이그레이션 잠금/중복 실행 | 인스턴스 수 확인, 기동 마이그레이션을 일회성 job으로 분리 |
+| 빌드 실패 `[ENOENT] ... patches/@capacitor-community__background-geolocation@*.patch` | `pnpm-workspace.yaml` 의 `patchedDependencies` 가 참조하는 `patches/` 를 Dockerfile 빌드 스테이지에서 **`pnpm install` 전에** 복사했는지(`COPY patches ./patches`), 패치 파일명이 일치하는지 |
 | WS 연결 실패 | 프록시가 WebSocket 업그레이드(`/ws`)를 허용하는지 |
 
 ## 7. Decoy 프로필 (배포 관리자 전용)

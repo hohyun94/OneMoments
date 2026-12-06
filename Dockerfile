@@ -3,6 +3,8 @@ FROM node:24-alpine AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# pnpm-workspace.yaml 의 patchedDependencies 가 patches/ 를 참조하므로 install 전에 복사한다.
+COPY patches ./patches
 COPY client/package.json ./client/
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json drizzle.config.ts ./

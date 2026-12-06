@@ -750,6 +750,50 @@ test("로그인 화면 배경이 다크/라이트 테마를 따른다", async ({
   expect(light.isDark).toBe(false);
   expect(light.image).toContain("255, 255, 255");
 });
+test("일기장·실시간 위치 화면 배경도 다크 모드를 따른다", async ({ browser }) => {
+  async function surfaceColors(
+    colorScheme: "dark" | "light",
+    path: string,
+    testId: string,
+  ) {
+    const context = await browser.newContext({ colorScheme });
+    const page = await context.newPage();
+    try {
+      await register(page, uniqueName("surface"));
+      await page.goto(path);
+      const surface = page.getByTestId(testId);
+      await expect(surface).toBeVisible();
+      return await surface.evaluate((node) => ({
+        page: getComputedStyle(node).backgroundColor,
+        body: getComputedStyle(document.body).backgroundColor,
+        isDark: document.documentElement.classList.contains("dark"),
+      }));
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 다크: 페이지 루트와 body 모두 어두운 표면(#09090b)이어야 한다.
+  const darkColors: string[] = [];
+  for (const [path, testId] of [
+    ["/diary", "diary-page"],
+    ["/live", "live-location-page"],
+  ] as const) {
+    const dark = await surfaceColors("dark", path, testId);
+    expect(dark.isDark).toBe(true);
+    expect(dark.page).toBe("rgb(9, 9, 11)");
+    expect(dark.body).toBe("rgb(9, 9, 11)");
+    darkColors.push(dark.page);
+  }
+
+  // 라이트: 같은 화면이 밝은 표면으로 돌아와야 한다(페이지 루트 = body 표면).
+  const light = await surfaceColors("light", "/diary", "diary-page");
+  expect(light.isDark).toBe(false);
+  expect(light.page).toBe(light.body);
+  expect(light.page).not.toBe(darkColors[0]);
+});
+
+
 
 test("음성 메시지를 녹음하면 파형이 표시된다", async ({ browser }) => {
   const aliceContext = await browser.newContext();

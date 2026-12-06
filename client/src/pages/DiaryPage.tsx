@@ -489,7 +489,10 @@ export function DiaryPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">
+    <div
+      className="mx-auto min-h-dvh w-full max-w-3xl space-y-4 bg-zinc-50 px-4 py-6"
+      data-testid="diary-page"
+    >
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={() => navigate("/")} aria-label={t("diary.backToChat")}>

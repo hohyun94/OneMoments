@@ -268,7 +268,10 @@ export function LiveLocationPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4 overflow-y-auto p-4">
+    <div
+      className="mx-auto min-h-dvh w-full max-w-4xl space-y-4 overflow-y-auto bg-zinc-50 p-4"
+      data-testid="live-location-page"
+    >
       <div className="flex items-start gap-3">
         <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-700">
           <Radio className="h-4 w-4" aria-hidden />

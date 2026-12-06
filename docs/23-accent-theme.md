@@ -52,11 +52,13 @@
 - 다크 모드는 기존 중립 유틸리티(`bg-white`, `bg-zinc-*`, `text-zinc-*`, `border-zinc-*`)를 `.dark` 스코프에서 어두운 값으로 매핑한다.
   - 새 컴포넌트도 같은 유틸리티를 쓰면 자동으로 다크 모드에 맞는다.
   - 강조 틴트(`bg-accent-50/100`, `text-accent-600/700`, `ring-accent-100`)와 상태 색(red/amber/emerald)은 별도 다크 값으로 보정한다.
+  - `body` 는 `@apply` 로 색이 직접 들어가 `.dark .bg-zinc-50` 매핑이 닿지 않으므로 **`.dark body` 규칙으로 같은 표면(#09090b)·글자색(#f4f4f5)을 강제**한다. 페이지 루트에 배경 클래스가 없는 화면도 이 규칙으로 다크 배경을 얻는다.
 
 ## 5. 검증
 
 - 서버 `test/api-theme.test.ts`: 기본값, 모드·HEX 저장, 재로그인 유지, 계정별 분리, 검증·CSRF
 - 클라이언트 `client/src/lib/theme.test.ts`: 정규화, HEX 파싱, 대비 선택, 프리셋
+- E2E `로그인 화면 배경이 다크/라이트 테마를 따른다`, `일기장·실시간 위치 화면 배경도 다크 모드를 따른다`(페이지 루트·body 표면 확인)
 - 프로덕션 빌드에서 `text-accent-contrast`, `bg-accent-600`, `.dark .bg-white` 등 생성 확인
 
 ## 6. 한계

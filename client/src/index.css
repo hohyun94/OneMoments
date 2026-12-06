@@ -180,6 +180,16 @@ body {
     sans-serif;
 }
 
+/*
+ * body 의 배경/글자색은 @apply 로 직접 들어가므로 `.dark .bg-zinc-50` 같은
+ * 유틸리티 매핑이 적용되지 않는다. 페이지 루트에 배경 클래스가 없는 화면(일기장·실시간 위치)이
+ * 다크 모드에서 흰 배경으로 남지 않도록 body 도 같은 표면/글자색으로 맞춘다.
+ */
+.dark body {
+  background-color: #09090b;
+  color: #f4f4f5;
+}
+
 *:focus-visible {
   @apply outline-2 outline-offset-2 outline-accent-500;
 }

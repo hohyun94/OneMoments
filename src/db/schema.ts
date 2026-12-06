@@ -144,7 +144,7 @@ export const sessions = pgTable(
     index("sessions_device_idx").on(table.deviceId),
     check(
       "sessions_idle_timeout_chk",
-      sql`${table.idleTimeoutSeconds} is null or (${table.idleTimeoutSeconds} between 60 and 1800)`,
+      sql`${table.idleTimeoutSeconds} is null or (${table.idleTimeoutSeconds} between 60 and 14400)`,
     ),
   ],
 );
@@ -185,7 +185,7 @@ export const devices = pgTable(
     ),
     check(
       "devices_idle_timeout_chk",
-      sql`${table.idleTimeoutSeconds} between 60 and 1800`,
+      sql`${table.idleTimeoutSeconds} between 60 and 14400`,
     ),
   ],
 );

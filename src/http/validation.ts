@@ -147,7 +147,7 @@ export const deviceIdParamsSchema = z.object({
   deviceId: z.string().uuid(),
 });
 
-/** 1~30분. "끄기"는 허용하지 않는다. */
+/** 1분~4시간. "끄기"는 허용하지 않는다. */
 export const idleTimeoutSecondsSchema = z
   .number()
   .int()

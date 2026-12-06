@@ -459,7 +459,7 @@ const ko: Dictionary = {
   "devices.micHttps": "마이크는 HTTPS 또는 localhost에서만 사용할 수 있습니다.",
   "devices.idleTitle": "자동 로그아웃",
   "devices.idleNote":
-    "무활동이 이어지면 자동으로 로그아웃해 화면의 대화 내용을 지웁니다. 기기 기본값과 이번 로그인에만 적용할 값을 따로 둘 수 있으며, 일반 사용자는 1~30분 범위에서만 설정할 수 있습니다. 관리자는 특정 기기의 자동 로그아웃을 해제할 수 있습니다.",
+    "무활동이 이어지면 자동으로 로그아웃해 화면의 대화 내용을 지웁니다. 기기 기본값과 이번 로그인에만 적용할 값을 따로 둘 수 있으며, 일반 사용자는 1분~4시간 범위에서만 설정할 수 있습니다. 관리자는 특정 기기의 자동 로그아웃을 해제할 수 있습니다.",
   "devices.idleCurrent": "현재 {label}",
   "devices.idleDisabledStatus": "해제됨(관리자)",
   "devices.idleAdminToggle": "이 기기의 자동 로그아웃 해제 (관리자 전용)",
@@ -1523,7 +1523,7 @@ const en: Dictionary = {
   "devices.micHttps": "The microphone works only over HTTPS or localhost.",
   "devices.idleTitle": "Auto sign-out",
   "devices.idleNote":
-    "Signs out automatically after inactivity and clears the chat on screen. The device default and a per-sign-in value are separate, and regular users can set both only within 1–30 minutes. Administrators can disable auto sign-out for a specific device.",
+    "Signs out automatically after inactivity and clears the chat on screen. The device default and a per-sign-in value are separate, and regular users can set both only within 1 minute–4 hours. Administrators can disable auto sign-out for a specific device.",
   "devices.idleCurrent": "Current: {label}",
   "devices.idleDisabledStatus": "Disabled (admin)",
   "devices.idleAdminToggle": "Disable auto sign-out for this device (admin only)",

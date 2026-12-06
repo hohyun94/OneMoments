@@ -92,8 +92,8 @@
 | `users` | id(uuid), username(unique, 소문자), password_hash, status_message, theme_mode(light\|dark\|system), theme_accent(프리셋\|#rrggbb), created_at, deleted_at | 계정. 이메일 미수집(MVP). 삭제 시 익명화. 상태 메시지는 **공개 프로필 메타데이터(평문, 최대 80자)** 이며 메시지 암호화 대상이 아니다. 테마는 계정 동기화용 메타데이터 |
 | `user_blocks` | blocker_user_id, blocked_user_id, created_at (PK) | 1:1 차단 메타데이터. 차단자/대상만 저장하며 메시지 내용은 저장하지 않는다. 양방향 전송 차단에 사용 |
 | `user_favorites` | user_id, favorite_user_id, created_at (PK) | 연락처 즐겨찾기 메타데이터. 대화 목록 정렬에만 사용 |
-| `sessions` | id, user_id, token_hash, created_at, expires_at, last_seen_at, user_agent, idle_timeout_seconds | 쿠키 세션(원문 토큰 저장 안 함). idle_timeout_seconds 는 세션 오버라이드(1~30분, null 이면 기기 기본값) |
-| `devices` | id, user_id, name, platform, identity_public_key, signing_public_key, idle_timeout_seconds, idle_timeout_disabled, created_at, last_seen_at, revoked_at | 기기 공개키. platform 은 클라이언트 신고값(ios/android/mobile/desktop/unknown)이며 보안 판단에 쓰지 않는다. idle_timeout_disabled 는 관리자 전용 자동 로그아웃 해제. idle_timeout_seconds 는 기기 기본 무활동 로그아웃(1~30분, 기본 5분) |
+| `sessions` | id, user_id, token_hash, created_at, expires_at, last_seen_at, user_agent, idle_timeout_seconds | 쿠키 세션(원문 토큰 저장 안 함). idle_timeout_seconds 는 세션 오버라이드(1분~4시간, null 이면 기기 기본값) |
+| `devices` | id, user_id, name, platform, identity_public_key, signing_public_key, idle_timeout_seconds, idle_timeout_disabled, created_at, last_seen_at, revoked_at | 기기 공개키. platform 은 클라이언트 신고값(ios/android/mobile/desktop/unknown)이며 보안 판단에 쓰지 않는다. idle_timeout_disabled 는 관리자 전용 자동 로그아웃 해제. idle_timeout_seconds 는 기기 기본 무활동 로그아웃(1분~4시간, 기본 5분) |
 | `conversations` | id, kind('direct'\|'group'), name, auto_delete_after_read_seconds, created_at | 1:1 또는 그룹. 그룹은 name 필수. auto_delete 는 읽은 뒤 자동 삭제(1시간~30일, null 이면 끔) |
 | `conversation_participants` | conversation_id, user_id, joined_at, hidden_at, muted_at, role('owner'\|'member') (PK) | 참여자. 그룹 최대 20명, 사용자별 숨김/음소거, 소유자 권한 |
 | `messages` | id, conversation_id, sender_user_id, sender_device_id, **sender_signing_public_key**, ciphertext, nonce, signature, client_message_id, kind('text'\|'reaction'\|'edit'), target_message_id, sender_key_id, sender_key_iteration, created_at | 암호문 1건. kind/target 은 반응·수정·답장 메타데이터, 내용은 암호문 안 |
@@ -173,7 +173,7 @@
 | POST | `/api/auth/recovery/challenge` | 기기 복구용 일회용 챌린지 발급 |
 | POST | `/api/auth/recover` | 챌린지 서명 검증 후 같은 기기 ID로 세션 발급 |
 | GET | `/api/auth/me` | 내 정보 + 세션 기기 + 적용 중인 무활동 로그아웃(초) + 계정 테마 |
-| PUT | `/api/auth/session/timeout` | `{seconds: 60~1800 \| null}` 이번 로그인에만 적용(null 은 해제) |
+| PUT | `/api/auth/session/timeout` | `{seconds: 60~14400 \| null}` 이번 로그인에만 적용(null 은 해제) |
 | PUT | `/api/auth/theme` | `{mode: light\|dark\|system, accent: 프리셋\|#rrggbb}` 계정 테마 저장 |
 
 - 쿠키: `om_session`(HttpOnly, Secure, SameSite=Lax). 원문 토큰은 DB에 저장하지 않고 해시만 저장.
@@ -187,7 +187,7 @@
 | POST | `/api/devices` | 기기 추가(로그인 상태). `{name, platform?, identityPublicKey, signingPublicKey, ...prekeys}` |
 | PUT | `/api/auth/profile` | `{statusMessage: string \| null}` 공개 상태 메시지(최대 80자, 평문 프로필) |
 | PUT | `/api/devices/:id/name` | `{name}` 기기 별명 변경(본인 소유·활성 기기) |
-| PUT | `/api/devices/:id/timeout` | `{seconds: 60~1800}` 기기 기본 무활동 로그아웃 변경 |
+| PUT | `/api/devices/:id/timeout` | `{seconds: 60~14400}` 기기 기본 무활동 로그아웃 변경 |
 | DELETE | `/api/devices/:id` | 기기 폐기 → 해당 세션 무효 |
 | GET | `/api/contacts` | 대화 상대 목록 + 상태 메시지·즐겨찾기·차단 상태 |
 | PUT | `/api/contacts/:userId/favorite` | `{favorite}` 즐겨찾기 설정/해제(대화 상대만) |

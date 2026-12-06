@@ -284,7 +284,7 @@ export function DevicesPage() {
     }
   }
 
-  // 서버가 허용하는 임의 값(60~1800초)도 목록에 표시되도록 현재 값들을 합친다.
+  // 서버가 허용하는 임의 값(60~14400초)도 목록에 표시되도록 현재 값들을 합친다.
   const timeoutOptions = [
     ...new Set([
       ...IDLE_TIMEOUT_OPTIONS.map((option) => option.seconds),

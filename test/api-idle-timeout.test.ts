@@ -158,7 +158,7 @@ describe("idle logout settings", () => {
     expect(tooShort.body.error.code).toBe("VALIDATION_ERROR");
 
     const tooLong = await alice.client.request("PUT", "/api/auth/session/timeout", {
-      body: { seconds: 31 * 60 },
+      body: { seconds: 4 * 60 * 60 + 1 },
     });
     expect(tooLong.status).toBe(400);
     expect(tooLong.body.error.code).toBe("VALIDATION_ERROR");
@@ -178,6 +178,31 @@ describe("idle logout settings", () => {
     );
     expect(foreign.status).toBe(404);
     expect(foreign.body.error.code).toBe("DEVICE_NOT_FOUND");
+  });
+
+  it("accepts hour-scale values up to four hours", async () => {
+    const alice = await registerAccount("alice");
+
+    for (const seconds of [60 * 60, 2 * 60 * 60, 4 * 60 * 60]) {
+      const updated = await alice.client.request(
+        "PUT",
+        `/api/devices/${alice.deviceId}/timeout`,
+        { body: { seconds } },
+      );
+      expect(updated.status).toBe(200);
+      expect(updated.body.device.idleTimeoutSeconds).toBe(seconds);
+    }
+
+    const session = await alice.client.request("PUT", "/api/auth/session/timeout", {
+      body: { seconds: 4 * 60 * 60 },
+    });
+    expect(session.status).toBe(200);
+    expect(session.body.idleTimeoutSeconds).toBe(4 * 60 * 60);
+
+    const me = await alice.client.request("GET", "/api/auth/me");
+    expect(me.body.deviceIdleTimeoutSeconds).toBe(4 * 60 * 60);
+    expect(me.body.sessionIdleTimeoutSeconds).toBe(4 * 60 * 60);
+    expect(me.body.idleTimeoutSeconds).toBe(4 * 60 * 60);
   });
 
   it("requires CSRF for timeout changes", async () => {

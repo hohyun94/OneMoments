@@ -251,6 +251,8 @@ export interface AdminUserListItem {
   deleted: boolean;
   activeDeviceCount: number;
   activeSessionCount: number;
+  /** 최종 접속 시각(WS 접속 또는 마지막 세션 활동). 기록이 없으면 null */
+  lastSeenAt: string | null;
 }
 
 export interface AdminUserPage {

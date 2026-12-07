@@ -122,6 +122,8 @@ export interface AdminUserListItem {
   deleted: boolean;
   activeDeviceCount: number;
   activeSessionCount: number;
+  /** 최종 접속 시각(WS 접속 또는 마지막 세션 활동). 메타데이터이며 평문·키와 무관하다. */
+  lastSeenAt: string | null;
 }
 
 export interface AdminUserPage {
@@ -152,6 +154,12 @@ export async function listAdminUsers(
         sql<number>`(select count(*)::int from devices d where d.user_id = users.id and d.revoked_at is null)`,
       activeSessionCount:
         sql<number>`(select count(*)::int from sessions s where s.user_id = users.id and s.expires_at > now())`,
+      // users.last_seen_at 은 WS 접속/해제 시, sessions.last_seen_at 은 인증 요청 시 갱신된다.
+      // 관리자 목록의 "최종 접속"은 두 값 중 더 최근 시각을 쓴다(GREATEST 는 NULL 을 무시).
+      lastSeenAt: sql<Date | string | null>`greatest(
+        ${users.lastSeenAt},
+        (select max(s.last_seen_at) from sessions s where s.user_id = users.id)
+      )`.as("last_seen_at"),
     })
     .from(users)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
@@ -167,6 +175,7 @@ export async function listAdminUsers(
       deleted: row.deletedAt !== null,
       activeDeviceCount: row.activeDeviceCount,
       activeSessionCount: row.activeSessionCount,
+      lastSeenAt: iso(row.lastSeenAt),
     })),
     nextCursor: rows.length > input.limit ? (page.at(-1)?.username ?? null) : null,
   };

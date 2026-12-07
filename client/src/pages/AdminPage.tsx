@@ -324,6 +324,11 @@ function UsersTab() {
                           date: formatDateTime(user.createdAt, locale),
                         })}
                       </span>
+                      <span className="mt-0.5 block text-xs text-zinc-400">
+                        {t("admin.userLastSeen", {
+                          date: formatDateTime(user.lastSeenAt, locale),
+                        })}
+                      </span>
                     </span>
                   </button>
                 </li>

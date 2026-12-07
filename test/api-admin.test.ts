@@ -86,6 +86,8 @@ describe("admin console", () => {
       activeDeviceCount: 1,
       activeSessionCount: 1,
     });
+    // 최종 접속 시각은 메타데이터(ISO 문자열)로 내려오며, 가입 직후 세션 활동이 있으므로 null 이 아니다.
+    expect(users.body.users[0].lastSeenAt).toEqual(expect.any(String));
 
     const detail = await adminClient.request("GET", `/api/admin/users/${alice.userId}`);
     expect(detail.status).toBe(200);

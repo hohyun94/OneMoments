@@ -407,6 +407,14 @@ export function ChatView({
   const [editing, setEditing] = useState<{ messageId: string; text: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MessageView | null>(null);
   const [callHistoryOpen, setCallHistoryOpen] = useState(false);
+  /** "N분 전" 표기를 주기적으로 갱신하기 위한 현재 시각(30초 간격). */
+  const [clockTick, setClockTick] = useState(() => Date.now());
+  /** 상대가 방금 오프라인이 된 시각. 서버 last_seen 반영 전에도 정확히 표시한다. */
+  const [peerOfflineSince, setPeerOfflineSince] = useState<{
+    peerId: string;
+    at: number;
+  } | null>(null);
+  const peerWasOnlineRef = useRef(false);
   const [reactionState, setReactionState] = useState<
     Map<string, { counts: Map<string, number>; mine: string | null }>
   >(new Map());
@@ -674,6 +682,16 @@ export function ChatView({
     .filter((name): name is string => Boolean(name));
   const peerOnline =
     !isGroup && peer ? onlineUsers(conversation.id).includes(peer.id) : false;
+  // 상대가 방금 오프라인이 되었다면 그 시점을, 아니면 서버가 내려준 마지막 접속 시각을 쓴다.
+  const peerSeenAt =
+    !isGroup && peer
+      ? peerOfflineSince?.peerId === peer.id
+        ? new Date(peerOfflineSince.at).toISOString()
+        : peer.lastSeenAt
+      : null;
+  const peerRelativeSeen = peerSeenAt
+    ? formatRelativeTime(peerSeenAt, clockTick, locale)
+    : "";
   /** 본문에 URL 이 있으면 미리보기 버튼을 노출한다. */
   const draftUrl = extractFirstUrl(draft);
 
@@ -705,6 +723,35 @@ export function ChatView({
     cancelRecording();
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, [conversation.id]);
+
+  // 대화가 바뀌면 오프라인 감지 상태를 초기화한다.
+  useEffect(() => {
+    peerWasOnlineRef.current = peerOnline;
+    setPeerOfflineSince(null);
+  }, [conversation.id]);
+
+  // 상대가 온라인 → 오프라인으로 바뀌는 순간을 기록한다(서버 갱신 전에도 "방금 전" 표시).
+  useEffect(() => {
+    const peerId = peer?.id;
+    if (!peerId) {
+      peerWasOnlineRef.current = false;
+      setPeerOfflineSince(null);
+      return;
+    }
+    if (peerOnline) {
+      peerWasOnlineRef.current = true;
+      setPeerOfflineSince(null);
+      return;
+    }
+    if (peerWasOnlineRef.current) setPeerOfflineSince({ peerId, at: Date.now() });
+    peerWasOnlineRef.current = false;
+  }, [peer?.id, peerOnline]);
+
+  // "N분 전" 문구가 오래된 채로 남지 않도록 주기적으로 다시 렌더링한다.
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockTick(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // 입력 중인 글을 대화별 초안으로 저장한다(빈 값이면 저장 키를 지운다).
   useEffect(() => {
@@ -1651,6 +1698,14 @@ export function ChatView({
             >
               {peerDisplayName}
             </h2>
+            {!isGroup && peer && !peerDeleted && blocked === null && !peerOnline && peerRelativeSeen ? (
+              <span
+                className="shrink-0 truncate text-[11px] font-normal text-zinc-400"
+                title={t("time.lastSeen", { time: peerRelativeSeen })}
+              >
+                {peerRelativeSeen}
+              </span>
+            ) : null}
             {!isGroup && peer && !peerDeleted ? (
               <button
                 type="button"
@@ -1704,11 +1759,7 @@ export function ChatView({
                   ? t(blocked === "me" ? "chat.blockedByMe" : "chat.blockedByPeer")
                   : peerOnline
                     ? t("chat.online")
-                    : peer?.lastSeenAt
-                      ? t("time.lastSeen", {
-                          time: formatRelativeTime(peer.lastSeenAt, Date.now(), locale),
-                        })
-                      : t("chat.offline")}
+                    : t("chat.offline")}
                 {peer?.statusMessage ? ` · ${peer.statusMessage}` : ""}
                 {conversation.autoDeleteAfterReadSeconds !== null
                   ? t("chat.autoDeleteSuffix", {

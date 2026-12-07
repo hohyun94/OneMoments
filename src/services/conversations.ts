@@ -553,9 +553,19 @@ async function directRelation(
   };
 }
 
+/** 대화 요약을 조회하는 시점의 뷰어 옵션. */
+export interface ConversationViewOptions {
+  /**
+   * 관리자(ADMIN_USERNAMES)가 조회할 때 상대의 마지막 접속 시각을
+   * 옵트인 공개 설정과 무관하게 메타데이터로 내려준다.
+   */
+  revealPeerLastSeen?: boolean;
+}
+
 export async function getConversationSummary(
   db: Database,
   context: ConversationContext,
+  options: ConversationViewOptions = {},
 ): Promise<ConversationSummary> {
   const members = await listConversationMembers(
     db,
@@ -582,12 +592,15 @@ export async function getConversationSummary(
     await lastMessageAt(db, context.conversation.id, context.participant.userId),
     relation.favorite,
     relation.blocked,
+    0,
+    options.revealPeerLastSeen ?? false,
   );
 }
 
 export async function listConversations(
   db: Database,
   userId: string,
+  options: ConversationViewOptions = {},
 ): Promise<ConversationSummary[]> {
   const rows = await db
     .select({ conversation: conversations, participant: conversationParticipants })
@@ -686,6 +699,7 @@ export async function listConversations(
         relation.favorite,
         relation.blocked,
         missedCounts.get(row.conversation.id) ?? 0,
+        options.revealPeerLastSeen ?? false,
       ),
     );
   }
@@ -894,7 +908,12 @@ export async function renameGroup(
 /** 대화별 자동 삭제 설정. 그룹은 owner만, 1:1은 참여자 누구나 변경할 수 있다. */
 export async function setConversationAutoDelete(
   db: Database,
-  input: { conversationId: string; userId: string; seconds: number | null },
+  input: {
+    conversationId: string;
+    userId: string;
+    seconds: number | null;
+    revealPeerLastSeen?: boolean;
+  },
 ): Promise<ConversationSummary> {
   const context = await requireParticipant(db, input);
   if (context.conversation.kind === "group" && context.participant.role !== "owner") {
@@ -908,7 +927,11 @@ export async function setConversationAutoDelete(
   if (!conversation) {
     throw AppError.notFound("CONVERSATION_NOT_FOUND", "Conversation not found");
   }
-  return getConversationSummary(db, { ...context, conversation });
+  return getConversationSummary(
+    db,
+    { ...context, conversation },
+    { revealPeerLastSeen: input.revealPeerLastSeen },
+  );
 }
 
 /** 그룹 나가기. 마지막 참여자가 나가면 대화와 메시지를 삭제한다. */

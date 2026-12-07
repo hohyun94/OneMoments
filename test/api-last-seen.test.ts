@@ -19,11 +19,21 @@ interface PeerRow {
 }
 
 let ctx: TestContext;
+/** ADMIN_USERNAMES allowlist 에 넣을 관리자 계정(테스트마다 고정). */
+const adminUsername = `admin${randomUUID().slice(0, 8)}`;
 
 async function registerAccount(prefix: string): Promise<Account> {
   const client = new TestClient(ctx.baseUrl);
   const identity = createIdentity();
   const username = `${prefix}${randomUUID().slice(0, 8)}`;
+  const response = await client.register(username, identity);
+  expect(response.status).toBe(201);
+  return { client, identity, userId: response.body.user.id };
+}
+
+async function registerNamed(username: string): Promise<Account> {
+  const client = new TestClient(ctx.baseUrl);
+  const identity = createIdentity();
   const response = await client.register(username, identity);
   expect(response.status).toBe(201);
   return { client, identity, userId: response.body.user.id };
@@ -52,7 +62,7 @@ async function peerLastSeen(viewer: TestClient, peer: Account): Promise<string |
 }
 
 beforeAll(async () => {
-  ctx = await createTestContext();
+  ctx = await createTestContext({ adminUsernames: [adminUsername] });
 });
 
 afterAll(async () => {
@@ -94,6 +104,32 @@ describe("last seen visibility", () => {
       });
       expect(disabled.body.user.lastSeenVisible).toBe(false);
       expect(await peerLastSeen(alice.client, bob)).toBeNull();
+    } finally {
+      await closeSocket(socket);
+    }
+  });
+
+  it("lets administrators see last seen even when the peer keeps it private", async () => {
+    const admin = await registerNamed(adminUsername);
+    const bob = await registerAccount("bob");
+    const conversation = await admin.client.request("POST", "/api/conversations", {
+      body: { peerUserId: bob.userId },
+    });
+    expect(conversation.status).toBe(201);
+
+    const socket = await openSocket(bob);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      // 관리자는 bob 의 공개 설정(false)과 무관하게 메타데이터로 본다.
+      expect(typeof (await peerLastSeen(admin.client, bob))).toBe("string");
+
+      // 일반 사용자에게는 여전히 비공개다.
+      const carol = await registerAccount("carol");
+      const carolConversation = await carol.client.request("POST", "/api/conversations", {
+        body: { peerUserId: bob.userId },
+      });
+      expect(carolConversation.status).toBe(201);
+      expect(await peerLastSeen(carol.client, bob)).toBeNull();
     } finally {
       await closeSocket(socket);
     }

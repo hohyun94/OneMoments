@@ -35,15 +35,17 @@ export function toPublicUser(row: UserRow): PublicUser {
   };
 }
 
-export function toPeerUser(row: UserRow): PeerUser {
+export function toPeerUser(row: UserRow, revealLastSeen = false): PeerUser {
   const deleted = row.deletedAt !== null;
+  // 공개를 켠 계정만 마지막 접속 시각을 노출한다.
+  // 관리자(ADMIN_USERNAMES) 시점은 메타데이터 열람으로 허용한다(평문·키는 여전히 대상 아님).
+  const showLastSeen = !deleted && (revealLastSeen || row.lastSeenVisible);
   return {
     id: row.id,
     username: deleted ? null : row.username,
     statusMessage: deleted ? null : row.statusMessage,
     avatarUpdatedAt: deleted ? null : iso(row.avatarUpdatedAt),
-    // 공개를 켠 계정만 마지막 접속 시각을 노출한다.
-    lastSeenAt: deleted || !row.lastSeenVisible ? null : iso(row.lastSeenAt),
+    lastSeenAt: showLastSeen ? iso(row.lastSeenAt) : null,
     deleted,
   };
 }
@@ -82,6 +84,7 @@ export function toConversationSummary(
   favorite: boolean,
   blocked: "me" | "peer" | null,
   missedCallCount = 0,
+  revealPeerLastSeen = false,
 ): ConversationSummary {
   return {
     id: conversation.id,
@@ -89,8 +92,8 @@ export function toConversationSummary(
     name: conversation.kind === "group" ? conversation.name : null,
     createdAt: conversation.createdAt.toISOString(),
     autoDeleteAfterReadSeconds: conversation.autoDeleteAfterReadSeconds,
-    peer: peer ? toPeerUser(peer) : null,
-    members: members.map(toPeerUser),
+    peer: peer ? toPeerUser(peer, revealPeerLastSeen) : null,
+    members: members.map((member) => toPeerUser(member, revealPeerLastSeen)),
     memberCount,
     muted,
     isAdmin,

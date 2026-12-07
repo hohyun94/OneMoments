@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
 import { messages } from "../db/schema.js";
+import { isAdminUsername } from "../auth/admin.js";
 import { AppError, asyncHandler } from "../http/errors.js";
 import { createRateLimiter, getAuth, requireCsrf, requireSession } from "../http/middleware.js";
 import {
@@ -60,6 +61,10 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
   const router = Router();
   const session = requireSession(db);
   const csrf = requireCsrf(config);
+  /** 관리자(ADMIN_USERNAMES)는 상대의 마지막 접속 시각을 공개 설정과 무관하게 본다. */
+  const viewOptions = (username: string) => ({
+    revealPeerLastSeen: isAdminUsername(config, username),
+  });
   const messageLimiter = createRateLimiter({
     windowMs: config.messageRateLimitWindowMs,
     max: config.messageRateLimitMax,
@@ -140,7 +145,7 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
         userId: auth.userId,
       });
       res.status(result.created ? 201 : 200).json({
-        conversation: await getConversationSummary(db, context),
+        conversation: await getConversationSummary(db, context, viewOptions(auth.username)),
         created: result.created,
       });
     }),
@@ -152,7 +157,7 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
     asyncHandler(async (req, res) => {
       const auth = getAuth(req);
       await maybeGlobalCleanup();
-      res.json({ conversations: await listConversations(db, auth.userId) });
+      res.json({ conversations: await listConversations(db, auth.userId, viewOptions(auth.username)) });
     }),
   );
 
@@ -170,7 +175,7 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
         name: body.name,
       });
       const context = await requireParticipant(db, { conversationId, userId: auth.userId });
-      res.json({ conversation: await getConversationSummary(db, context) });
+      res.json({ conversation: await getConversationSummary(db, context, viewOptions(auth.username)) });
     }),
   );
 
@@ -253,6 +258,7 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
         conversationId,
         userId: auth.userId,
         seconds: body.seconds,
+        revealPeerLastSeen: isAdminUsername(config, auth.username),
       });
       res.json({ conversation });
     }),
@@ -265,7 +271,7 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
       const auth = getAuth(req);
       const { conversationId } = conversationIdParamsSchema.parse(req.params);
       const context = await requireParticipant(db, { conversationId, userId: auth.userId });
-      res.json({ conversation: await getConversationSummary(db, context) });
+      res.json({ conversation: await getConversationSummary(db, context, viewOptions(auth.username)) });
     }),
   );
 
@@ -283,7 +289,7 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
         userIds: body.userIds,
       });
       const context = await requireParticipant(db, { conversationId, userId: auth.userId });
-      res.json({ conversation: await getConversationSummary(db, context), added });
+      res.json({ conversation: await getConversationSummary(db, context, viewOptions(auth.username)), added });
     }),
   );
 

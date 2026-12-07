@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
+import { isAdminUsername } from "../auth/admin.js";
 import { asyncHandler } from "../http/errors.js";
 import { getAuth, requireCsrf, requireSession } from "../http/middleware.js";
 import { inviteTokenParamsSchema } from "../http/validation.js";
@@ -32,7 +33,11 @@ export function createInvitesRouter(options: { db: Database; config: Config }): 
         conversationId: conversation.id,
         userId: auth.userId,
       });
-      res.json({ conversation: await getConversationSummary(db, context) });
+      res.json({
+        conversation: await getConversationSummary(db, context, {
+          revealPeerLastSeen: isAdminUsername(config, auth.username),
+        }),
+      });
     }),
   );
 

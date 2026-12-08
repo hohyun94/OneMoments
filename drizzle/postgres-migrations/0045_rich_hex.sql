@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "share_history_across_devices" boolean DEFAULT false NOT NULL;

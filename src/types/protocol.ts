@@ -335,6 +335,10 @@ export type ServerFrame =
   | { type: "unsubscribed"; conversationIds: string[] }
   | { type: "message.created"; message: MessageView }
   | { type: "message.deleted"; conversationId: string; messageIds: string[] }
+  /** 내 기기끼리 이력 공유 요청(요청 기기에는 보내지 않는다). */
+  | { type: "history.sync"; conversationId: string }
+  /** 다른 기기가 추가한 이력 봉투 알림. */
+  | { type: "message.keys.shared"; conversationId: string; messageIds: string[] }
   | { type: "message.ack"; clientMessageId: string; message: MessageView }
   | { type: "typing"; conversationId: string; userId: string; state: "start" | "stop" }
   | {

@@ -230,74 +230,10 @@ export async function decryptMessage(input: {
   const key = message.key;
   if (!key) throw new DecryptionError("key");
   const isRatchet = key.version === RATCHET_VERSION;
-
-  // v2는 서명을 먼저 확인해 변조 메시지가 ratchet 상태를 소모하지 않게 한다.
-  if (isRatchet && !(await verifyMessageSignature(identity, message))) {
-    throw new DecryptionError("signature");
-  }
-
-  let contentKeyRaw: Uint8Array<ArrayBuffer>;
-  let newHistoryKey: string | null = null;
-
-  if (key.version === RATCHET_VERSION) {
-    const historyKey = await findHistoryKey(identity.deviceId, message.id);
-    if (historyKey) {
-      try {
-        contentKeyRaw = await decryptWithMessageKey({
-          messageKey: historyKey,
-          wrappedKey: key.wrappedKey,
-          wrapNonce: key.wrapNonce,
-        });
-      } catch {
-        throw new DecryptionError("key");
-      }
-    } else {
-      try {
-        const result = await unwrapContentKey({
-          identity,
-          conversationId: message.conversationId,
-          senderDeviceId: message.senderDeviceId ?? "unknown",
-          header: {
-            ratchetPublicKey: key.ratchetPublicKey,
-            previousChainLength: key.previousChainLength,
-            messageNumber: key.messageNumber,
-            ...(key.senderIdentityPublicKey && key.signedPreKeyId
-              ? {
-                  senderIdentityPublicKey: key.senderIdentityPublicKey,
-                  signedPreKeyId: key.signedPreKeyId,
-                  ...(key.oneTimePreKeyId
-                    ? { oneTimePreKeyId: key.oneTimePreKeyId }
-                    : {}),
-                }
-              : {}),
-          },
-          wrappedKey: key.wrappedKey,
-          wrapNonce: key.wrapNonce,
-        });
-        contentKeyRaw = result.contentKey;
-        newHistoryKey = result.messageKey;
-      } catch (error) {
-        if (error instanceof RatchetError) throw new DecryptionError("key");
-        throw new DecryptionError("key");
-      }
-    }
-  } else {
-    try {
-      const shared = await deriveShared(
-        identity.backend,
-        identity.identityPrivate,
-        key.ephemeralPublicKey,
-      );
-      const kek = await deriveKek(shared);
-      contentKeyRaw = await aesDecrypt(
-        kek,
-        fromBase64(key.wrapNonce),
-        fromBase64(key.wrappedKey),
-      );
-    } catch {
-      throw new DecryptionError("key");
-    }
-  }
+  const { contentKeyRaw, newHistoryKey } = await unwrapContentKeyFromMessage({
+    identity,
+    message,
+  });
 
   let plaintext: Uint8Array<ArrayBuffer>;
   try {
@@ -324,4 +260,135 @@ export async function decryptMessage(input: {
   }
 
   return unpadPlaintext(decoder.decode(plaintext));
+}
+
+/**
+ * 봉투(정적 v1 또는 DR v2)에서 콘텐츠 키만 꺼낸다.
+ * v2 서명은 래칫 상태를 소모하기 전에 확인한다.
+ */
+async function unwrapContentKeyFromMessage(input: {
+  identity: DeviceIdentity;
+  message: DecryptableMessage;
+}): Promise<{ contentKeyRaw: Uint8Array<ArrayBuffer>; newHistoryKey: string | null }> {
+  const { identity, message } = input;
+  const key = message.key;
+  if (!key) throw new DecryptionError("key");
+
+  if (key.version === RATCHET_VERSION) {
+    if (!(await verifyMessageSignature(identity, message))) {
+      throw new DecryptionError("signature");
+    }
+    const historyKey = await findHistoryKey(identity.deviceId, message.id);
+    if (historyKey) {
+      try {
+        return {
+          contentKeyRaw: await decryptWithMessageKey({
+            messageKey: historyKey,
+            wrappedKey: key.wrappedKey,
+            wrapNonce: key.wrapNonce,
+          }),
+          newHistoryKey: null,
+        };
+      } catch {
+        throw new DecryptionError("key");
+      }
+    }
+    try {
+      const result = await unwrapContentKey({
+        identity,
+        conversationId: message.conversationId,
+        senderDeviceId: message.senderDeviceId ?? "unknown",
+        header: {
+          ratchetPublicKey: key.ratchetPublicKey,
+          previousChainLength: key.previousChainLength,
+          messageNumber: key.messageNumber,
+          ...(key.senderIdentityPublicKey && key.signedPreKeyId
+            ? {
+                senderIdentityPublicKey: key.senderIdentityPublicKey,
+                signedPreKeyId: key.signedPreKeyId,
+                ...(key.oneTimePreKeyId ? { oneTimePreKeyId: key.oneTimePreKeyId } : {}),
+              }
+            : {}),
+        },
+        wrappedKey: key.wrappedKey,
+        wrapNonce: key.wrapNonce,
+      });
+      return { contentKeyRaw: result.contentKey, newHistoryKey: result.messageKey };
+    } catch {
+      throw new DecryptionError("key");
+    }
+  }
+
+  try {
+    const shared = await deriveShared(
+      identity.backend,
+      identity.identityPrivate,
+      key.ephemeralPublicKey,
+    );
+    const kek = await deriveKek(shared);
+    return {
+      contentKeyRaw: await aesDecrypt(
+        kek,
+        fromBase64(key.wrapNonce),
+        fromBase64(key.wrappedKey),
+      ),
+      newHistoryKey: null,
+    };
+  } catch {
+    throw new DecryptionError("key");
+  }
+}
+
+/**
+ * 이력 공유용: 메시지의 콘텐츠 키를 꺼낸다(평문 복호화는 하지 않는다).
+ * sender-key(그룹) 메시지는 기기 봉투가 아니므로 대상이 아니다.
+ */
+export async function exportMessageContentKey(input: {
+  identity: DeviceIdentity;
+  message: DecryptableMessage;
+}): Promise<Uint8Array<ArrayBuffer>> {
+  if (input.message.senderKeyId) throw new DecryptionError("key");
+  const { contentKeyRaw, newHistoryKey } = await unwrapContentKeyFromMessage(input);
+  if (input.message.key?.version !== RATCHET_VERSION) {
+    // 정적 봉투도 서명을 확인해 변조된 메시지를 다른 기기에 퍼뜨리지 않는다.
+    if (!(await verifyMessageSignature(input.identity, input.message))) {
+      throw new DecryptionError("signature");
+    }
+  }
+  if (newHistoryKey) {
+    await rememberHistoryKey({
+      deviceId: input.identity.deviceId,
+      messageId: input.message.id,
+      messageKey: newHistoryKey,
+    });
+  }
+  return contentKeyRaw;
+}
+
+/** 이력 공유용: 콘텐츠 키를 대상 기기의 정적 공개키로 다시 포장한다(v1 봉투). */
+export async function wrapContentKeyForDevice(input: {
+  identity: DeviceIdentity;
+  targetIdentityPublicKey: string;
+  contentKey: Uint8Array<ArrayBuffer>;
+}): Promise<{
+  version: 1;
+  ephemeralPublicKey: string;
+  wrappedKey: string;
+  wrapNonce: string;
+}> {
+  const ephemeral = await generateEphemeral(input.identity.backend);
+  const shared = await deriveShared(
+    input.identity.backend,
+    ephemeral.privateKey,
+    input.targetIdentityPublicKey,
+  );
+  const kek = await deriveKek(shared);
+  const wrapNonce = randomBytes(12);
+  const wrappedKey = await aesEncrypt(kek, wrapNonce, input.contentKey);
+  return {
+    version: VERSION,
+    ephemeralPublicKey: ephemeral.publicKey,
+    wrappedKey: toBase64(wrappedKey),
+    wrapNonce: toBase64(wrapNonce),
+  };
 }

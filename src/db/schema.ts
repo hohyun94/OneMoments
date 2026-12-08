@@ -40,6 +40,8 @@ export const users = pgTable(
     // 마지막 접속 시각(WS 연결/해제 시 갱신). 공개 여부는 사용자가 옵트인한다.
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     lastSeenVisible: boolean("last_seen_visible").notNull().default(false),
+    // 내 기기끼리 이력 키 공유(새 기기가 과거 메시지를 읽을 수 있게). 기본 꺼짐.
+    shareHistoryAcrossDevices: boolean("share_history_across_devices").notNull().default(false),
     // 공개 프로필 아바타. 상태 메시지와 같은 공개 메타데이터로, base64 텍스트(최대 256KB)로 저장한다.
     avatarMime: text("avatar_mime"),
     avatarData: text("avatar_data"),

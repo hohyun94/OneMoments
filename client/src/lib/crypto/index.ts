@@ -19,6 +19,8 @@ export {
   DecryptionError,
   decryptMessage,
   encryptMessage,
+  exportMessageContentKey,
+  wrapContentKeyForDevice,
   type DecryptableMessage,
   type DeviceKeyEnvelope,
   type EncryptedPayload,

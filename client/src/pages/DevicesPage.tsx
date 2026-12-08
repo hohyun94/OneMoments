@@ -65,6 +65,8 @@ export function DevicesPage() {
     idleTimeoutDisabled,
     setIdleTimeoutDisabled,
     setDeviceAlias,
+    historySharingEnabled,
+    updateHistorySharing,
   } = useSession();
   const queryClient = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -85,6 +87,9 @@ export function DevicesPage() {
   const [idleMessage, setIdleMessage] = useState<string | null>(null);
   const [idleError, setIdleError] = useState<string | null>(null);
   const [adminIdleBusy, setAdminIdleBusy] = useState(false);
+  const [historyShareBusy, setHistoryShareBusy] = useState(false);
+  const [historyShareMessage, setHistoryShareMessage] = useState<string | null>(null);
+  const [historyShareError, setHistoryShareError] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<Device | null>(null);
   const [renameName, setRenameName] = useState("");
   const [renameBusy, setRenameBusy] = useState(false);
@@ -281,6 +286,24 @@ export function DevicesPage() {
       );
     } finally {
       setRenameBusy(false);
+    }
+  }
+
+  async function toggleHistorySharing(enabled: boolean): Promise<void> {
+    setHistoryShareBusy(true);
+    setHistoryShareError(null);
+    setHistoryShareMessage(null);
+    try {
+      await updateHistorySharing(enabled);
+      setHistoryShareMessage(
+        t(enabled ? "devices.historyShareOn" : "devices.historyShareOff"),
+      );
+    } catch (error) {
+      setHistoryShareError(
+        error instanceof ApiError ? error.message : t("devices.historyShareFailed"),
+      );
+    } finally {
+      setHistoryShareBusy(false);
     }
   }
 
@@ -768,6 +791,35 @@ export function DevicesPage() {
           {idleMessage ? (
             <div className="mt-3">
               <Alert>{idleMessage}</Alert>
+            </div>
+          ) : null}
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-zinc-900">
+            {t("devices.historyShareTitle")}
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+            {t("devices.historyShareNote")}
+          </p>
+          <label className="mt-3 flex items-start gap-2 text-sm text-zinc-700">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-accent-600 focus:ring-accent-400"
+              checked={historySharingEnabled}
+              disabled={historyShareBusy}
+              onChange={(event) => void toggleHistorySharing(event.target.checked)}
+            />
+            <span>{t("devices.historyShareToggle")}</span>
+          </label>
+          {historyShareError ? (
+            <div className="mt-3">
+              <Alert variant="error">{historyShareError}</Alert>
+            </div>
+          ) : null}
+          {historyShareMessage ? (
+            <div className="mt-3">
+              <Alert>{historyShareMessage}</Alert>
             </div>
           ) : null}
         </Card>

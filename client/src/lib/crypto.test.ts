@@ -5,7 +5,9 @@ import {
   createIdentityWithBackend,
   decryptMessage,
   encryptMessage,
+  exportMessageContentKey,
   fromBase64,
+  wrapContentKeyForDevice,
   type DecryptableMessage,
   type IdentityBackend,
   type RecipientDevice,
@@ -191,5 +193,55 @@ describe("client crypto envelope", () => {
       expect(error).toBeInstanceOf(DecryptionError);
       expect((error as DecryptionError).reason).toBe("signature");
     }
+  });
+
+  it("re-wraps a content key for another device (history sharing)", async () => {
+    const alice = await createIdentityWithBackend("noble");
+    const bob = await createIdentityWithBackend("noble");
+    const laptop = await createIdentityWithBackend("noble");
+    const conversationId = crypto.randomUUID();
+    const clientMessageId = crypto.randomUUID();
+
+    const payload = await encryptMessage({
+      identity: alice,
+      conversationId,
+      clientMessageId,
+      plaintext: "과거 이력",
+      recipients: [
+        { deviceId: "device-alice", identityPublicKey: alice.identityPublicKey },
+        { deviceId: "device-bob", identityPublicKey: bob.identityPublicKey },
+      ],
+    });
+    const bobKey = payload.keys.find((key) => key.deviceId === "device-bob");
+    expect(bobKey).toBeDefined();
+
+    const message: DecryptableMessage = {
+      id: "message-1",
+      conversationId,
+      clientMessageId,
+      ciphertext: payload.ciphertext,
+      nonce: payload.nonce,
+      signature: payload.signature,
+      senderDeviceId: "device-alice",
+      senderSigningPublicKey: alice.signingPublicKey,
+      senderKeyId: null,
+      senderKeyIteration: null,
+      key: bobKey ?? null,
+    };
+
+    // bob 이 콘텐츠 키를 꺼내 새 기기(랩탑)용 정적 봉투를 만든다.
+    const contentKey = await exportMessageContentKey({ identity: bob, message });
+    const envelope = await wrapContentKeyForDevice({
+      identity: bob,
+      targetIdentityPublicKey: laptop.identityPublicKey,
+      contentKey,
+    });
+    const shared: DecryptableMessage = {
+      ...message,
+      key: { deviceId: "device-laptop", ...envelope },
+    };
+    expect(await decryptMessage({ identity: laptop, message: shared })).toBe(
+      "과거 이력",
+    );
   });
 });

@@ -223,6 +223,29 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
       }
       return;
     }
+    if (event.type === "history.sync") {
+      // 내 기기끼리 이력 공유 요청: 요청 기기를 뺀 내 기기에만 알린다(키는 전달하지 않는다).
+      for (const connection of hub.connectionsForUsers([event.userId])) {
+        if (connection.deviceId === event.excludeDeviceId) continue;
+        hub.send(connection.socket, {
+          type: "history.sync",
+          conversationId: event.conversationId,
+        });
+      }
+      return;
+    }
+    if (event.type === "message.keys.shared") {
+      // 이력 봉투 추가 알림: 내 기기들이 메시지를 다시 받아 새 봉투로 복호화한다.
+      for (const connection of hub.connectionsForUsers([event.userId])) {
+        if (connection.deviceId === event.excludeDeviceId) continue;
+        hub.send(connection.socket, {
+          type: "message.keys.shared",
+          conversationId: event.conversationId,
+          messageIds: event.messageIds,
+        });
+      }
+      return;
+    }
     // 구독하지 않은 참여자 연결에도 전달해 대화 목록이 즉시 갱신되게 한다.
     for (const connection of hub.connectionsForUsers(event.participantUserIds)) {
       // sender-key 메시지는 발신 기기에 봉투가 없으므로 REST 응답으로만 표시한다.

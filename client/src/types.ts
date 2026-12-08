@@ -197,6 +197,8 @@ export interface AuthResponse {
   idleTimeoutDisabled?: boolean;
   /** 계정에 저장된 화면 테마. */
   theme: ThemeSettings;
+  /** 내 기기끼리 이력 공유(옵션, 기본 꺼짐). */
+  historySharingEnabled?: boolean;
   /** 비밀번호 로그인 가능 여부(Google 전용 계정은 false). */
   hasPassword?: boolean;
   /** Google 계정 연결 여부. */
@@ -220,6 +222,8 @@ export interface MeResponse {
   sessionIdleTimeoutSeconds: number | null;
   /** 계정에 저장된 화면 테마. */
   theme: ThemeSettings;
+  /** 내 기기끼리 이력 공유(옵션, 기본 꺼짐). */
+  historySharingEnabled?: boolean;
   /** 서버에 Google OAuth 설정이 있는지. */
   oauthEnabled?: boolean;
   /** 이 계정에 Google 이 연결되어 있는지. */
@@ -351,6 +355,10 @@ export type ServerFrame =
   | { type: "unsubscribed"; conversationIds: string[] }
   | { type: "message.created"; message: MessageView }
   | { type: "message.deleted"; conversationId: string; messageIds: string[] }
+  /** 내 기기끼리 이력 공유 요청(요청 기기에는 오지 않는다). */
+  | { type: "history.sync"; conversationId: string }
+  /** 다른 기기가 추가한 이력 봉투 알림. */
+  | { type: "message.keys.shared"; conversationId: string; messageIds: string[] }
   | { type: "message.ack"; clientMessageId: string; message: MessageView }
   | { type: "typing"; conversationId: string; userId: string; state: "start" | "stop" }
   | {

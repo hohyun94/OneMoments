@@ -316,6 +316,13 @@
       "when": 1796597411049,
       "tag": "0044_past_jean_grey",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796702530387,
+      "tag": "0045_rich_hex",
+      "breakpoints": true
     }
   ]
 }

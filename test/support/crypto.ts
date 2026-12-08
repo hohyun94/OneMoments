@@ -137,6 +137,21 @@ export function encryptMessage(input: {
   sender: Identity;
   recipients: RecipientDevice[];
 }): EncryptedPayload {
+  const { contentKeyBase64: _contentKey, ...payload } = encryptMessageWithKey(input);
+  return payload;
+}
+
+/**
+ * 이력 공유 시나리오 테스트용: 사용한 콘텐츠 키도 함께 돌려준다.
+ * 실제 클라이언트는 콘텐츠 키를 서버로 보내지 않는다(테스트에서만 사용).
+ */
+export function encryptMessageWithKey(input: {
+  conversationId: string;
+  clientMessageId: string;
+  plaintext: string;
+  sender: Identity;
+  recipients: RecipientDevice[];
+}): EncryptedPayload & { contentKeyBase64: string } {
   const contentKey = randomBytes(32);
   const nonce = randomBytes(12);
   const ciphertext = aesGcmEncrypt(
@@ -177,6 +192,33 @@ export function encryptMessage(input: {
     nonce: nonce.toString("base64"),
     signature,
     keys,
+    contentKeyBase64: contentKey.toString("base64"),
+  };
+}
+
+/**
+ * 이력 공유 시나리오 테스트용: 콘텐츠 키를 대상 기기의 정적 공개키로 다시 포장한다.
+ * 클라이언트 `wrapContentKeyForDevice` 와 같은 v1 규격을 쓴다.
+ */
+export function wrapContentKeyForDevice(input: {
+  targetIdentityPublicKey: string;
+  contentKeyBase64: string;
+}): { version: 1; ephemeralPublicKey: string; wrappedKey: string; wrapNonce: string } {
+  const ephemeral = generateKeyPairSync("x25519");
+  const kek = deriveKek(
+    ephemeral.privateKey,
+    x25519PublicKeyFromBase64(input.targetIdentityPublicKey),
+  );
+  const wrapNonce = randomBytes(12);
+  return {
+    version: 1,
+    ephemeralPublicKey: rawPublicKeyBase64(ephemeral.publicKey),
+    wrappedKey: aesGcmEncrypt(
+      kek,
+      wrapNonce,
+      Buffer.from(input.contentKeyBase64, "base64"),
+    ).toString("base64"),
+    wrapNonce: wrapNonce.toString("base64"),
   };
 }
 

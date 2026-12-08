@@ -116,6 +116,7 @@ import { CallHistoryDialog } from "./CallHistoryDialog.tsx";
 import { GroupSettingsDialog } from "./GroupSettingsDialog.tsx";
 import { AutoDeleteDialog } from "./AutoDeleteDialog.tsx";
 import { computeSafetyNumber, type SafetyNumber } from "../lib/safety.ts";
+import { requestHistorySync } from "../lib/historyShare.ts";
 import {
   ATTACHMENT_NAME_MAX,
   isTemporaryFileName,
@@ -206,7 +207,7 @@ export function ChatView({
   const queryClient = useQueryClient();
   const { status: connection, sendTyping, typingUsers, onlineUsers } = useRealtime();
   const { t, locale } = useI18n();
-  const { mapTileUrl } = useSession();
+  const { mapTileUrl, historySharingEnabled } = useSession();
 
   const messagesQuery = useInfiniteQuery({
     queryKey: ["messages", conversation.id],
@@ -440,6 +441,20 @@ export function ChatView({
       ).length,
     [textMessages],
   );
+
+  // 과거 메시지를 읽을 수 없고 이력 공유가 켜져 있으면 내 다른 기기에 키 공유를 요청한다.
+  const lastHistorySyncRef = useRef(0);
+  function requestHistorySyncOnce(): void {
+    if (!historySharingEnabled) return;
+    const now = Date.now();
+    if (now - lastHistorySyncRef.current < 15_000) return;
+    lastHistorySyncRef.current = now;
+    void requestHistorySync(conversation.id).catch(() => undefined);
+  }
+  useEffect(() => {
+    if (inaccessibleCount === 0) return;
+    requestHistorySyncOnce();
+  }, [inaccessibleCount, conversation.id, historySharingEnabled]);
   const chronological = useMemo(() => [...textMessages].reverse(), [textMessages]);
   const latestId = textMessages[0]?.id;
 
@@ -2269,9 +2284,25 @@ export function ChatView({
         {inaccessibleCount > 0 ? (
           <div className="pb-3">
             <Alert>
-              <span className="flex items-start gap-2">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                <span>{t("chat.oldMessagesUnavailable", { count: inaccessibleCount })}</span>
+              <span className="flex items-center justify-between gap-3">
+                <span className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span>
+                    {t("chat.oldMessagesUnavailable", { count: inaccessibleCount })}
+                    {historySharingEnabled ? ` ${t("chat.historyShareHint")}` : ""}
+                  </span>
+                </span>
+                {historySharingEnabled ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={requestHistorySyncOnce}
+                  >
+                    {t("chat.historyShareRetry")}
+                  </Button>
+                ) : null}
               </span>
             </Alert>
           </div>

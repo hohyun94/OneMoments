@@ -12,7 +12,9 @@ import {
 
 import type { MessagePage, MessageView, ServerFrame } from "./types.ts";
 import { deleteDecryptedMessageCache } from "./components/MessageBubble.tsx";
+import { shareConversationHistory } from "./lib/historyShare.ts";
 import { removeIndexedMessages } from "./lib/search.ts";
+import { useSession } from "./session.tsx";
 
 type MessagePages = InfiniteData<MessagePage>;
 
@@ -41,9 +43,17 @@ export function RealtimeProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
+  const { identity, historySharingEnabled } = useSession();
   const socketRef = useRef<WebSocket | null>(null);
   const conversationIdsRef = useRef(conversationIds);
   conversationIdsRef.current = conversationIds;
+
+  // 소켓 이벤트 핸들러는 오래 살아 있으므로 최신 값을 ref 로 읽는다.
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+  const sharingEnabledRef = useRef(historySharingEnabled);
+  sharingEnabledRef.current = historySharingEnabled;
+  const historySyncRef = useRef(new Map<string, number>());
 
   const [status, setStatus] = useState<RealtimeStatus>(enabled ? "connecting" : "closed");
   const [revision, setRevision] = useState(0);
@@ -90,6 +100,20 @@ export function RealtimeProvider({
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
     };
 
+    const shareHistoryFromOtherDevice = (conversationId: string) => {
+      const current = identityRef.current;
+      if (!current || !sharingEnabledRef.current) return;
+      // 같은 대화에 대한 중복 요청을 10초에 한 번으로 제한한다.
+      const now = Date.now();
+      const last = historySyncRef.current.get(conversationId) ?? 0;
+      if (now - last < 10_000) return;
+      historySyncRef.current.set(conversationId, now);
+      void shareConversationHistory({
+        identity: current,
+        conversationId,
+      }).catch(() => undefined);
+    };
+
     const handleFrame = (frame: ServerFrame) => {
       // 통화 등 다른 기능이 같은 프레임 스트림을 구독할 수 있게 먼저 전달한다.
       for (const listener of frameListenersRef.current) {
@@ -113,6 +137,21 @@ export function RealtimeProvider({
         }
         case "message.created": {
           addMessage(frame.message);
+          break;
+        }
+        case "history.sync": {
+          // 다른 기기가 이력 키 공유를 요청했다.
+          shareHistoryFromOtherDevice(frame.conversationId);
+          break;
+        }
+        case "message.keys.shared": {
+          // 다른 기기가 추가한 봉투로 다시 복호화한다.
+          for (const messageId of frame.messageIds) {
+            deleteDecryptedMessageCache(messageId);
+          }
+          void queryClient.invalidateQueries({
+            queryKey: ["messages", frame.conversationId],
+          });
           break;
         }
         case "message.deleted": {

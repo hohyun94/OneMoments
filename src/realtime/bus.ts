@@ -40,10 +40,32 @@ export interface CallEvent {
   frame: CallServerFrame;
 }
 
+/**
+ * 내 기기끼리 이력 공유 요청. 서버는 키를 저장하지 않고 이벤트만 중계한다.
+ * excludeDeviceId(요청 기기)에는 되돌리지 않는다.
+ */
+export interface HistorySyncEvent {
+  type: "history.sync";
+  userId: string;
+  excludeDeviceId: string;
+  conversationId: string;
+}
+
+/** 다른 기기가 추가한 이력 봉투 알림(대상 기기가 이력을 새로고침한다). */
+export interface MessageKeysSharedEvent {
+  type: "message.keys.shared";
+  userId: string;
+  excludeDeviceId: string;
+  conversationId: string;
+  messageIds: string[];
+}
+
 export type RealtimeEvent =
   | MessageEvent
   | MessageDeletedEvent
   | MessageHiddenEvent
+  | HistorySyncEvent
+  | MessageKeysSharedEvent
   | CallEvent;
 
 export type MessageListener = (event: RealtimeEvent) => void;
@@ -105,6 +127,19 @@ export type SerializedRealtimeEvent =
       userId: string;
     }
   | {
+      type: "history.sync";
+      userId: string;
+      excludeDeviceId: string;
+      conversationId: string;
+    }
+  | {
+      type: "message.keys.shared";
+      userId: string;
+      excludeDeviceId: string;
+      conversationId: string;
+      messageIds: string[];
+    }
+  | {
       type: "call.relay";
       conversationId: string;
       participantUserIds: string[];
@@ -136,6 +171,23 @@ export function serializeMessageEvent(event: RealtimeEvent): SerializedRealtimeE
       conversationId: event.conversationId,
       messageIds: event.messageIds,
       userId: event.userId,
+    };
+  }
+  if (event.type === "history.sync") {
+    return {
+      type: "history.sync",
+      userId: event.userId,
+      excludeDeviceId: event.excludeDeviceId,
+      conversationId: event.conversationId,
+    };
+  }
+  if (event.type === "message.keys.shared") {
+    return {
+      type: "message.keys.shared",
+      userId: event.userId,
+      excludeDeviceId: event.excludeDeviceId,
+      conversationId: event.conversationId,
+      messageIds: event.messageIds,
     };
   }
   return {
@@ -174,6 +226,23 @@ export function deserializeMessageEvent(data: SerializedRealtimeEvent): Realtime
       conversationId: data.conversationId,
       messageIds: data.messageIds,
       userId: data.userId,
+    };
+  }
+  if (data.type === "history.sync") {
+    return {
+      type: "history.sync",
+      userId: data.userId,
+      excludeDeviceId: data.excludeDeviceId,
+      conversationId: data.conversationId,
+    };
+  }
+  if (data.type === "message.keys.shared") {
+    return {
+      type: "message.keys.shared",
+      userId: data.userId,
+      excludeDeviceId: data.excludeDeviceId,
+      conversationId: data.conversationId,
+      messageIds: data.messageIds,
     };
   }
   return {

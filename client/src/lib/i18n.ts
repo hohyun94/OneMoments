@@ -151,7 +151,10 @@ const ko: Dictionary = {
   "chat.recoveryNotice":
     "키 백업으로 복구된 기기입니다. 백업 시점({time}) 이후 받은 메시지는 이 기기에서 읽을 수 없으므로, 다른 기기에서 확인하거나 상대에게 새 메시지를 받아야 합니다.",
   "chat.oldMessagesUnavailable":
-    "이 기기 등록 이전에 작성된 메시지 {count}개는 이 기기에서 읽을 수 없습니다. 과거 대화는 키 백업/기기 복구로만 확인할 수 있습니다.",
+    "이 기기 등록 이전에 작성된 메시지 {count}개는 이 기기에서 읽을 수 없습니다. 키 백업/기기 복구 또는 기기 간 이력 공유로 확인할 수 있습니다.",
+  "chat.historyShareHint":
+    "기기 간 이력 공유가 켜져 있으면 온라인 상태인 내 다른 기기가 키를 전달합니다.",
+  "chat.historyShareRetry": "다시 요청",
   "chat.ownDevice": "내 {name}",
   "chat.ownOtherDevice": "내 다른 기기",
   "chat.peerDevice": "상대 {name}",
@@ -476,6 +479,13 @@ const ko: Dictionary = {
   "devices.idleSessionLabel": "이번 로그인",
   "devices.idleSessionNote":
     "로그아웃하거나 다시 로그인하면 세션 설정은 사라지고 기기 기본값으로 돌아갑니다.",
+  "devices.historyShareTitle": "기기 간 이력 공유",
+  "devices.historyShareToggle": "내 기기끼리 과거 메시지 읽기 (기본 꺼짐)",
+  "devices.historyShareNote":
+    "켜면 이 대화를 복호화할 수 있는 내 다른 기기가 새 기기에 과거 메시지의 키를 다시 포장해 전달합니다. 서버는 키를 볼 수 없습니다. 1:1 대화의 전체 이력(상대 메시지 포함)을 공유하며, 한 번 보기 메시지와 그룹 대화는 지원하지 않습니다. 다른 기기가 온라인일 때 동기화됩니다.",
+  "devices.historyShareOn": "기기 간 이력 공유를 켰습니다.",
+  "devices.historyShareOff": "기기 간 이력 공유를 껐습니다.",
+  "devices.historyShareFailed": "이력 공유 설정을 변경하지 못했습니다.",
   "devices.themeTitle": "화면 설정",
   "devices.themeNote":
     "테마는 계정에 저장됩니다. 다른 기기에서는 새로고침하거나 다시 로그인할 때 적용되며, 로그인 전에는 이 브라우저의 마지막 설정을 사용합니다.",
@@ -1215,7 +1225,10 @@ const en: Dictionary = {
   "chat.recoveryNotice":
     "This device was restored from a key backup. Messages received after {time} cannot be read here; check another device or ask the other person to resend.",
   "chat.oldMessagesUnavailable":
-    "{count} messages sent before this device was registered cannot be read here. Past conversations are readable only via key backup/device recovery.",
+    "{count} messages sent before this device was registered cannot be read here. Use key backup/device recovery or history sharing across your devices.",
+  "chat.historyShareHint":
+    "With device history sharing on, one of your other online devices will hand over the keys.",
+  "chat.historyShareRetry": "Request again",
   "chat.ownDevice": "My {name}",
   "chat.ownOtherDevice": "My other device",
   "chat.peerDevice": "Their {name}",
@@ -1541,6 +1554,13 @@ const en: Dictionary = {
   "devices.idleSessionLabel": "This sign-in",
   "devices.idleSessionNote":
     "Signing out or in again clears the session value and returns to the device default.",
+  "devices.historyShareTitle": "History sharing across devices",
+  "devices.historyShareToggle": "Read past messages on my other devices (off by default)",
+  "devices.historyShareNote":
+    "When on, one of your other devices that can decrypt this conversation re-wraps the keys for the new device. The server never sees the keys. 1:1 conversations share full history (including the other person's messages); view-once messages and groups are not supported. Sync happens while another device is online.",
+  "devices.historyShareOn": "History sharing across devices is on.",
+  "devices.historyShareOff": "History sharing across devices is off.",
+  "devices.historyShareFailed": "Could not update history sharing.",
   "devices.themeTitle": "Appearance",
   "devices.themeNote":
     "The theme is stored with your account. Other devices apply it on refresh or next sign-in; before signing in, this browser's last setting is used.",

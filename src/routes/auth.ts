@@ -36,10 +36,12 @@ import {
   oneTimePreKeysBodySchema,
   updateSessionIdleTimeoutBodySchema,
   updateThemeBodySchema,
+  updateHistorySharingBodySchema,
   updateProfileBodySchema,
   updateAvatarBodySchema,
   updateLastSeenBodySchema,
 } from "../http/validation.js";
+import { setHistorySharing } from "../services/historyShare.js";
 import {
   addOneTimePreKeys,
   countUnusedOneTimePreKeys,
@@ -170,6 +172,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         idleTimeoutSeconds: device.idleTimeoutSeconds,
         idleTimeoutDisabled: device.idleTimeoutDisabled,
         theme: toThemeSettings(user),
+        historySharingEnabled: user.shareHistoryAcrossDevices,
         hasPassword: user.passwordHash !== null,
         googleLinked: user.oauthSubject !== null,
       });
@@ -246,6 +249,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         idleTimeoutSeconds: device.idleTimeoutSeconds,
         idleTimeoutDisabled: device.idleTimeoutDisabled,
         theme: toThemeSettings(user),
+        historySharingEnabled: user.shareHistoryAcrossDevices,
         hasPassword: user.passwordHash !== null,
         googleLinked: user.oauthSubject !== null,
       });
@@ -469,6 +473,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         idleTimeoutSeconds: device.idleTimeoutSeconds,
         idleTimeoutDisabled: device.idleTimeoutDisabled,
         theme: toThemeSettings(user),
+        historySharingEnabled: user.shareHistoryAcrossDevices,
         hasPassword: user.passwordHash !== null,
         googleLinked: user.oauthSubject !== null,
       });
@@ -546,6 +551,21 @@ export function createAuthRouter(db: Database, config: Config): Router {
         accent: body.accent,
       });
       res.json({ theme: toThemeSettings(user) });
+    }),
+  );
+
+  router.put(
+    "/history-sharing",
+    session,
+    csrf,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const body = updateHistorySharingBodySchema.parse(req.body ?? {});
+      const enabled = await setHistorySharing(db, {
+        userId: auth.userId,
+        enabled: body.enabled,
+      });
+      res.json({ historySharingEnabled: enabled });
     }),
   );
 
@@ -636,6 +656,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
         deviceIdleTimeoutSeconds,
         sessionIdleTimeoutSeconds: auth.sessionIdleTimeoutSeconds,
         theme: toThemeSettings(user),
+        historySharingEnabled: user.shareHistoryAcrossDevices,
         csrfToken: deriveCsrfToken(auth.sessionToken, config.sessionSecret),
         // 소셜 로그인/연결 상태(클라이언트가 버튼 노출·해제 가능 여부를 판단한다).
         oauthEnabled: config.googleOAuth !== null,

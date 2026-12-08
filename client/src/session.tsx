@@ -123,6 +123,10 @@ interface SessionContextValue {
   theme: ThemeSettings;
   /** 테마를 즉시 적용하고 계정에 저장한다. */
   updateTheme: (theme: ThemeSettings) => Promise<void>;
+  /** 내 기기끼리 이력 공유 옵션(기본 꺼짐). */
+  historySharingEnabled: boolean;
+  /** 이력 공유 옵션을 계정에 저장한다. */
+  updateHistorySharing: (enabled: boolean) => Promise<void>;
   /** 공개 프로필 상태 메시지를 저장한다(null/빈 문자열이면 지움). */
   updateStatusMessage: (statusMessage: string | null) => Promise<void>;
   /** 공개 프로필 아바타를 128px JPEG 로 줄여 저장한다. */
@@ -251,6 +255,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     sessionIdleTimeoutSeconds,
   );
   const [theme, setTheme] = useState<ThemeSettings>(() => loadTheme());
+  /** 내 기기끼리 이력 공유(옵션). 서버 계정 설정이며 기본 꺼짐. */
+  const [historySharingEnabled, setHistorySharingEnabled] = useState(false);
 
   /** 서버/로컬 테마를 화면에 적용하고 상태를 맞춘다(로컬 캐시도 갱신). */
   const adoptTheme = useCallback((value: ThemeSettings) => {
@@ -305,6 +311,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         // 기기 기본값과 세션 오버라이드를 먼저 반영한다(구버전 응답은 기본값으로 대체).
         adoptTheme(me.theme);
+        setHistorySharingEnabled(me.historySharingEnabled ?? false);
         setDeviceIdleTimeoutSeconds(
           me.deviceIdleTimeoutSeconds ??
             me.devices.find((device) => device.id === me.deviceId)?.idleTimeoutSeconds ??
@@ -394,6 +401,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // 새 계정은 이 브라우저의 현재 테마를 초기값으로 저장한다.
     const initialTheme = applyTheme(loadTheme());
     setTheme(initialTheme);
+    // 이력 공유는 계정 옵션이며 기본은 꺼짐이다.
+    setHistorySharingEnabled(response.historySharingEnabled ?? false);
     void api("/api/auth/theme", { method: "PUT", body: initialTheme }).catch(
       () => undefined,
     );
@@ -478,6 +487,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     setCsrfToken(response.csrfToken);
     adoptTheme(response.theme);
+    setHistorySharingEnabled(response.historySharingEnabled ?? false);
     void clearSearchIndex();
     setDeviceIdleTimeoutSeconds(
       response.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
@@ -555,6 +565,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     setCsrfToken(response.csrfToken);
     adoptTheme(response.theme);
+    setHistorySharingEnabled(response.historySharingEnabled ?? false);
     void clearSearchIndex();
     setDeviceIdleTimeoutSeconds(
       response.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
@@ -625,6 +636,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // 새 세션이므로 이 브라우저의 테마를 초기값으로 저장한다.
       const initialTheme = applyTheme(loadTheme());
       setTheme(initialTheme);
+      setHistorySharingEnabled(response.historySharingEnabled ?? false);
       void api("/api/auth/theme", { method: "PUT", body: initialTheme }).catch(() => undefined);
 
       setDeviceIdleTimeoutSeconds(
@@ -752,6 +764,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setTheme(applyTheme(response.theme));
   }, []);
 
+  /** 내 기기끼리 이력 공유 옵션을 저장한다(계정 설정, 기본 꺼짐). */
+  const updateHistorySharing = useCallback(async (enabled: boolean) => {
+    const response = await api<{ historySharingEnabled: boolean }>(
+      "/api/auth/history-sharing",
+      { method: "PUT", body: { enabled } },
+    );
+    setHistorySharingEnabled(response.historySharingEnabled);
+  }, []);
+
   /** 공개 프로필 상태 메시지를 저장하고 세션 사용자 정보를 갱신한다. */
   const updateStatusMessage = useCallback(async (statusMessage: string | null) => {
     const response = await api<{ user: PublicUser }>("/api/auth/profile", {
@@ -856,6 +877,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setDeviceAlias,
       theme,
       updateTheme,
+      historySharingEnabled,
+      updateHistorySharing,
       updateStatusMessage,
       uploadAvatar,
       removeAvatar,
@@ -892,6 +915,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setDeviceAlias,
       theme,
       updateTheme,
+      historySharingEnabled,
+      updateHistorySharing,
       updateStatusMessage,
       uploadAvatar,
       removeAvatar,

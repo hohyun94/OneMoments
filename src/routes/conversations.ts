@@ -13,11 +13,13 @@ import {
   createConversationBodySchema,
   createInviteBodySchema,
   deleteMessageQuerySchema,
+  historyGapsQuerySchema,
   listMessagesQuerySchema,
   markReadBodySchema,
   pinMessageBodySchema,
   messageIdParamsSchema,
   sendMessageBodySchema,
+  shareHistoryKeysBodySchema,
   updateAutoDeleteBodySchema,
   updateConversationNotificationBodySchema,
   updateGroupBodySchema,
@@ -49,6 +51,11 @@ import {
 } from "../services/attachments.js";
 import { cleanupAutoDeletedMessages, deleteMessagesAndArtifacts } from "../services/autoDelete.js";
 import { createConversationInvite } from "../services/invites.js";
+import {
+  addHistoryEnvelopes,
+  isHistorySharingEnabled,
+  listHistoryGaps,
+} from "../services/historyShare.js";
 
 export interface ConversationsRouterOptions {
   db: Database;
@@ -367,6 +374,92 @@ export function createConversationsRouter(options: ConversationsRouterOptions): 
       await requireParticipant(db, { conversationId, userId: auth.userId });
       const devices = await listActiveDeviceKeys(db, conversationId);
       res.json({ devices });
+    }),
+  );
+
+  /**
+   * 내 기기끼리 이력 공유: 다른 기기에 키 재포장을 요청한다.
+   * 서버는 키를 저장·중계하지 않고 이벤트만 보낸다(응답 본문 없음).
+   */
+  router.post(
+    "/:conversationId/history-sync",
+    session,
+    csrf,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const { conversationId } = conversationIdParamsSchema.parse(req.params);
+      await requireParticipant(db, { conversationId, userId: auth.userId });
+      if (!(await isHistorySharingEnabled(db, auth.userId))) {
+        throw new AppError(
+          403,
+          "HISTORY_SHARING_DISABLED",
+          "History sharing is disabled for this account",
+        );
+      }
+      bus.publish({
+        type: "history.sync",
+        userId: auth.userId,
+        excludeDeviceId: auth.deviceId,
+        conversationId,
+      });
+      res.status(202).json({ requested: true });
+    }),
+  );
+
+  /** 공유가 필요한 메시지(내 봉투는 있고 내 다른 활성 기기 봉투는 없음). */
+  router.get(
+    "/:conversationId/history-gaps",
+    session,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const { conversationId } = conversationIdParamsSchema.parse(req.params);
+      await requireParticipant(db, { conversationId, userId: auth.userId });
+      if (!(await isHistorySharingEnabled(db, auth.userId))) {
+        throw new AppError(
+          403,
+          "HISTORY_SHARING_DISABLED",
+          "History sharing is disabled for this account",
+        );
+      }
+      const query = historyGapsQuerySchema.parse(req.query);
+      const page = await listHistoryGaps(db, {
+        conversationId,
+        requesterUserId: auth.userId,
+        requesterDeviceId: auth.deviceId,
+        limit: query.limit,
+        before: query.before,
+      });
+      res.json(page);
+    }),
+  );
+
+  /** 기존 메시지에 내 다른 기기의 정적(v1) 봉투를 추가한다. */
+  router.post(
+    "/:conversationId/messages/:messageId/device-keys",
+    session,
+    csrf,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const { conversationId, messageId } = messageIdParamsSchema.parse(req.params);
+      await requireParticipant(db, { conversationId, userId: auth.userId });
+      const body = shareHistoryKeysBodySchema.parse(req.body ?? {});
+      const result = await addHistoryEnvelopes(db, {
+        conversationId,
+        messageId,
+        requesterUserId: auth.userId,
+        requesterDeviceId: auth.deviceId,
+        envelopes: body.envelopes,
+      });
+      if (result.addedDeviceIds.length > 0) {
+        bus.publish({
+          type: "message.keys.shared",
+          userId: auth.userId,
+          excludeDeviceId: auth.deviceId,
+          conversationId,
+          messageIds: [messageId],
+        });
+      }
+      res.status(201).json(result);
     }),
   );
 

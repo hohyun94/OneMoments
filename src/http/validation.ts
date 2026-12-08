@@ -308,6 +308,32 @@ export const listMessagesQuerySchema = z.object({
   pinned: z.literal("1").optional(),
 });
 
+/** 내 기기끼리 이력 공유(옵션, 기본 꺼짐). */
+export const updateHistorySharingBodySchema = z.object({
+  enabled: z.boolean(),
+});
+
+/** 이력 공유로 기존 메시지에 추가하는 정적(v1) 기기 봉투. */
+export const shareHistoryKeysBodySchema = z.object({
+  envelopes: z
+    .array(
+      z.object({
+        deviceId: z.string().uuid(),
+        ephemeralPublicKey: publicKeySchema,
+        wrappedKey: z.string().min(1).max(512),
+        wrapNonce: z.string().min(1).max(64),
+      }),
+    )
+    .min(1)
+    .max(20),
+});
+
+/** 공유가 필요한 메시지 조회(내 봉투 보유 & 내 다른 기기에 봉투 없음). */
+export const historyGapsQuerySchema = z.object({
+  before: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(50),
+});
+
 export const pinMessageBodySchema = z.object({
   pinned: z.boolean(),
 });

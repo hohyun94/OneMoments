@@ -40,6 +40,20 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!--
+      1:1 음성·영상 통화(WebRTC) 권한.
+      Capacitor 9 의 BridgeWebChromeClient 는 getUserMedia 요청 시 아래 런타임 권한을 자동으로 요청하지만,
+      **매니페스트에 선언되지 않은 권한은 OS 가 즉시 거부**하므로 여기서 선언해야 한다.
+      - RECORD_AUDIO / MODIFY_AUDIO_SETTINGS: 마이크(음성 통화)
+      - CAMERA: 영상 통화(카메라)
+      - uses-feature required=false: 카메라/마이크가 없는 기기에도 설치 허용
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!--
       실시간 위치 공유(백그라운드) 권한.
       - COARSE/FINE/FOREGROUND_SERVICE(+_LOCATION)/POST_NOTIFICATIONS 는
         @capacitor-community/background-geolocation 플러그인 매니페스트가 병합해 준다.

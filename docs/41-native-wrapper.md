@@ -51,6 +51,28 @@ Android 11+ 는 "앱 사용 중" 위치와 "항상 허용" 을 **분리해서** 
 - Play Console 의 "백그라운드 위치 액세스" 선언 + 데모 영상.
 - 위치 권한이 없어도 **다른 기능은 모두 동작**해야 한다(현재 그렇다).
 
+## 통화(마이크·카메라) 권한
+
+네이티브 앱에서도 통화는 **WebView 의 `getUserMedia`** 를 쓴다. 따라서 두 가지가 모두 필요하다.
+
+1. **매니페스트 선언**: `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `CAMERA`
+   - Capacitor 9 `BridgeWebChromeClient.onPermissionRequest` 가 런타임 권한을 자동 요청하지만,
+     **선언되지 않은 권한은 OS 가 즉시 거부**한다(프롬프트도 뜨지 않음).
+2. **HTTPS(보안 컨텍스트)**: `CAPACITOR_SERVER_URL` 이 `http://` 면 WebView 오리진이 insecure 라
+   `navigator.mediaDevices` 자체가 없다. `capacitor.config.ts` 의 `androidScheme: "https"` 는
+   **번들 모드(서버 URL 없음)** 에만 적용되므로, 원격 오리진은 반드시 HTTPS 여야 한다.
+
+증상별 확인:
+
+| 증상 | 원인/확인 |
+|---|---|
+| 발신 시 "통화를 시작할 수 없습니다"·수락 실패 | 마이크 권한 거부/미선언(`RECORD_AUDIO`), HTTPS 아님 |
+| 영상 통화만 실패 | `CAMERA` 미선언 또는 카메라 권한 거부 |
+| 기기 관리의 **마이크 확인**이 denied | 위와 동일 |
+| 앱이 백그라운드/종료 상태에서 벨이 안 울림 | 통화 시그널링은 **WebSocket** 기반 → 포그라운드에서만 수신. 부재중 알림만 Web Push |
+
+매니페스트를 바꾼 뒤에는 `npx cap sync android` 후 APK 를 다시 빌드해야 반영된다.
+
 ## 개인정보·키 처리
 
 - 좌표는 여전히 **암호문만** 서버로 간다(`40-live-location.md` 와 동일 봉투 경로).

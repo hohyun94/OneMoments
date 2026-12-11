@@ -195,9 +195,11 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
 
   const unsubscribeBus = bus.subscribe((event) => {
     if (event.type === "call.relay") {
-      // 시그널링은 저장하지 않고 참여자 연결로만 전달한다(발신 기기에는 되돌리지 않는다).
+      // 시그널링은 저장하지 않고 참여자 연결로만 전달한다.
+      // 발신 기기뿐 아니라 **발신자(사용자)의 다른 기기**에도 되돌리지 않는다
+      // (PC·모바일 동시 로그인 시 반대 기기가 수신 벨을 울리는 문제 방지).
       for (const connection of hub.connectionsForUsers(event.participantUserIds)) {
-        if (connection.deviceId === event.fromDeviceId) continue;
+        if (connection.userId === event.fromUserId) continue;
         hub.send(connection.socket, event.frame);
       }
       return;
@@ -524,6 +526,7 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
             type: "call.relay",
             conversationId: frame.conversationId,
             participantUserIds,
+            fromUserId: connection.userId,
             fromDeviceId: connection.deviceId,
             frame: relayed,
           });

@@ -30,12 +30,14 @@ export interface MessageHiddenEvent {
 
 /**
  * 통화 시그널링 중계(서버는 저장하지 않는다).
- * 대화 참여자 전원의 연결로 보내되 발신 기기(deviceId)에는 되돌리지 않는다.
+ * 대화 참여자 연결로 보내되 **발신자(사용자)의 모든 기기**에는 되돌리지 않는다.
+ * (발신 기기만 제외하면 같은 계정의 다른 기기가 수신 벨을 울린다.)
  */
 export interface CallEvent {
   type: "call.relay";
   conversationId: string;
   participantUserIds: string[];
+  fromUserId: string;
   fromDeviceId: string;
   frame: CallServerFrame;
 }
@@ -143,6 +145,7 @@ export type SerializedRealtimeEvent =
       type: "call.relay";
       conversationId: string;
       participantUserIds: string[];
+      fromUserId: string;
       fromDeviceId: string;
       frame: CallServerFrame;
     };
@@ -153,6 +156,7 @@ export function serializeMessageEvent(event: RealtimeEvent): SerializedRealtimeE
       type: "call.relay",
       conversationId: event.conversationId,
       participantUserIds: event.participantUserIds,
+      fromUserId: event.fromUserId,
       fromDeviceId: event.fromDeviceId,
       frame: event.frame,
     };
@@ -208,6 +212,7 @@ export function deserializeMessageEvent(data: SerializedRealtimeEvent): Realtime
       type: "call.relay",
       conversationId: data.conversationId,
       participantUserIds: data.participantUserIds,
+      fromUserId: data.fromUserId,
       fromDeviceId: data.fromDeviceId,
       frame: data.frame,
     };

@@ -535,6 +535,72 @@ describe("websocket realtime", () => {
     }
   });
 
+  it("does not ring the caller's other devices on the same account", async () => {
+    const alice = await registerAccount("alice");
+    const bob = await registerAccount("bob");
+    const conversationId = await createConversation(alice, bob);
+
+    // alice 의 두 번째 기기(모바일)를 같은 계정으로 접속한다.
+    const mobileIdentity = createIdentity();
+    const added = await alice.client.addDevice("mobile", mobileIdentity);
+    expect(added.status).toBe(201);
+    const mobileDeviceId = added.body.device.id as string;
+    const mobileClient = new TestClient(ctx.baseUrl);
+    const mobileLogin = await mobileClient.request("POST", "/api/auth/login", {
+      body: {
+        username: alice.username,
+        password: "password-12345",
+        deviceId: mobileDeviceId,
+      },
+    });
+    expect(mobileLogin.status).toBe(200);
+
+    const desktopSocket = await openSocket(alice);
+    const mobileSocket = await openSocket({
+      client: mobileClient,
+      identity: mobileIdentity,
+      userId: alice.userId,
+      deviceId: mobileDeviceId,
+      username: alice.username,
+    });
+    const bobSocket = await openSocket(bob);
+
+    try {
+      const callId = randomUUID();
+      // PC 에서 전화를 건다.
+      sendFrame(desktopSocket.socket, {
+        type: "call.invite",
+        conversationId,
+        callId,
+        media: "audio",
+      });
+      const invite = await bobSocket.frames.next((frame) => frame.type === "call.invite");
+      expect(invite.fromUserId).toBe(alice.userId);
+
+      // 같은 계정의 다른 기기(모바일)에는 수신 이벤트가 가지 않는다.
+      await expect(
+        mobileSocket.frames.next((frame) => frame.type === "call.invite", 300),
+      ).rejects.toThrow(/Timed out/);
+
+      // 발신자(PC)의 시그널링도 같은 계정의 다른 기기에는 전달되지 않는다.
+      sendFrame(desktopSocket.socket, {
+        type: "call.signal",
+        conversationId,
+        callId,
+        signal: { description: { type: "offer", sdp: "v=0\r\n" } },
+      });
+      await bobSocket.frames.next((frame) => frame.type === "call.signal");
+      await expect(
+        mobileSocket.frames.next((frame) => frame.type === "call.signal", 300),
+      ).rejects.toThrow(/Timed out/);
+    } finally {
+      await closeSocket(bobSocket.socket);
+      await closeSocket(mobileSocket.socket);
+      await closeSocket(desktopSocket.socket);
+    }
+  });
+
+
   it("relays screen sharing state to the peer without echoing to the sender", async () => {
     const alice = await registerAccount("alice");
     const bob = await registerAccount("bob");

@@ -14,6 +14,7 @@ import {
 
 import { CallOverlay } from "./components/CallOverlay.tsx";
 import { api } from "./lib/api.ts";
+import { useSession } from "./session.tsx";
 import {
   callDeclineNote,
   callEndNote,
@@ -110,6 +111,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
   const { sendFrame, subscribeFrames } = useRealtime();
   const queryClient = useQueryClient();
+  const { session: account } = useSession();
+  /** 내 계정 ID. 내 다른 기기가 보낸 시그널링을 무시하는 데 쓴다. */
+  const selfUserIdRef = useRef<string | null>(null);
+  selfUserIdRef.current = account?.user.id ?? null;
 
   const [config, setConfig] = useState<CallConfig | null>(null);
   const [session, setSession] = useState<CallSession | null>(null);
@@ -877,6 +882,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const handle = (frame: ServerFrame) => {
       if (!frame.type.startsWith("call.")) return;
       const call = frame as CallServerFrame;
+      // 내 다른 기기에서 시작한 시그널링은 무시한다(수신 벨이 울리지 않게).
+      if (selfUserIdRef.current && call.fromUserId === selfUserIdRef.current) return;
       const current = sessionRef.current;
 
       if (call.type === "call.invite") {

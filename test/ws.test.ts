@@ -535,67 +535,92 @@ describe("websocket realtime", () => {
     }
   });
 
-  it("does not ring the caller's other devices on the same account", async () => {
+  it("rings the callee's devices but routes signaling to the answered device", async () => {
     const alice = await registerAccount("alice");
     const bob = await registerAccount("bob");
     const conversationId = await createConversation(alice, bob);
 
-    // alice 의 두 번째 기기(모바일)를 같은 계정으로 접속한다.
-    const mobileIdentity = createIdentity();
-    const added = await alice.client.addDevice("mobile", mobileIdentity);
-    expect(added.status).toBe(201);
-    const mobileDeviceId = added.body.device.id as string;
-    const mobileClient = new TestClient(ctx.baseUrl);
-    const mobileLogin = await mobileClient.request("POST", "/api/auth/login", {
-      body: {
-        username: alice.username,
-        password: "password-12345",
-        deviceId: mobileDeviceId,
-      },
-    });
-    expect(mobileLogin.status).toBe(200);
+    /** 같은 계정의 추가 기기를 로그인시키고 소켓을 연다. */
+    async function addDeviceSocket(account: Account, label: string) {
+      const identity = createIdentity();
+      const added = await account.client.addDevice(label, identity);
+      expect(added.status).toBe(201);
+      const deviceId = added.body.device.id as string;
+      const client = new TestClient(ctx.baseUrl);
+      const login = await client.request("POST", "/api/auth/login", {
+        body: {
+          username: account.username,
+          password: "password-12345",
+          deviceId,
+        },
+      });
+      expect(login.status).toBe(200);
+      const socket = await openSocket({
+        client,
+        identity,
+        userId: account.userId,
+        deviceId,
+        username: account.username,
+      });
+      return { deviceId, socket };
+    }
 
     const desktopSocket = await openSocket(alice);
-    const mobileSocket = await openSocket({
-      client: mobileClient,
-      identity: mobileIdentity,
-      userId: alice.userId,
-      deviceId: mobileDeviceId,
-      username: alice.username,
-    });
-    const bobSocket = await openSocket(bob);
+    const aliceMobile = await addDeviceSocket(alice, "mobile");
+    const bobDesktopSocket = await openSocket(bob);
+    const bobTablet = await addDeviceSocket(bob, "tablet");
 
     try {
       const callId = randomUUID();
-      // PC 에서 전화를 건다.
+      // alice PC 에서 전화를 건다 → bob 의 모든 기기에 벨이 울리고, alice 모바일에는 울리지 않는다.
       sendFrame(desktopSocket.socket, {
         type: "call.invite",
         conversationId,
         callId,
         media: "audio",
       });
-      const invite = await bobSocket.frames.next((frame) => frame.type === "call.invite");
-      expect(invite.fromUserId).toBe(alice.userId);
-
-      // 같은 계정의 다른 기기(모바일)에는 수신 이벤트가 가지 않는다.
+      const desktopInvite = await bobDesktopSocket.frames.next(
+        (frame) => frame.type === "call.invite",
+      );
+      await bobTablet.socket.frames.next((frame) => frame.type === "call.invite");
+      expect(desktopInvite.fromUserId).toBe(alice.userId);
       await expect(
-        mobileSocket.frames.next((frame) => frame.type === "call.invite", 300),
+        aliceMobile.socket.frames.next((frame) => frame.type === "call.invite", 300),
       ).rejects.toThrow(/Timed out/);
 
-      // 발신자(PC)의 시그널링도 같은 계정의 다른 기기에는 전달되지 않는다.
+      // bob 태블릿이 수락한다 → 발신 기기(PC)와 bob 의 다른 기기(데스크톱)가 알림을 받는다.
+      sendFrame(bobTablet.socket.socket, {
+        type: "call.accept",
+        conversationId,
+        callId,
+        media: "audio",
+        toDeviceId: alice.deviceId,
+      });
+      await desktopSocket.frames.next((frame) => frame.type === "call.accepted");
+      await bobDesktopSocket.frames.next((frame) => frame.type === "call.accepted");
+      await expect(
+        aliceMobile.socket.frames.next((frame) => frame.type === "call.accepted", 300),
+      ).rejects.toThrow(/Timed out/);
+
+      // 수락 후 SDP/ICE 는 수락한 기기(태블릿)에만 간다(다른 기기로 퍼지지 않는다).
       sendFrame(desktopSocket.socket, {
         type: "call.signal",
         conversationId,
         callId,
+        toDeviceId: bobTablet.deviceId,
         signal: { description: { type: "offer", sdp: "v=0\r\n" } },
       });
-      await bobSocket.frames.next((frame) => frame.type === "call.signal");
+      await bobTablet.socket.frames.next((frame) => frame.type === "call.signal");
       await expect(
-        mobileSocket.frames.next((frame) => frame.type === "call.signal", 300),
+        bobDesktopSocket.frames.next((frame) => frame.type === "call.signal", 300),
+      ).rejects.toThrow(/Timed out/);
+      await expect(
+        aliceMobile.socket.frames.next((frame) => frame.type === "call.signal", 300),
       ).rejects.toThrow(/Timed out/);
     } finally {
-      await closeSocket(bobSocket.socket);
-      await closeSocket(mobileSocket.socket);
+      await closeSocket(bobTablet.socket.socket);
+      await closeSocket(bobDesktopSocket.socket);
+      await closeSocket(aliceMobile.socket.socket);
       await closeSocket(desktopSocket.socket);
     }
   });

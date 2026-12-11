@@ -220,25 +220,28 @@ export type ClientFrame =
       }>;
     }
   | { type: "typing"; conversationId: string; state: "start" | "stop" }
-  | { type: "call.invite"; conversationId: string; callId: string; media: CallMedia }
-  | { type: "call.accept"; conversationId: string; callId: string; media: CallMedia }
+  | { type: "call.invite"; conversationId: string; callId: string; toDeviceId?: string; media: CallMedia }
+  | { type: "call.accept"; conversationId: string; callId: string; toDeviceId?: string; media: CallMedia }
   | {
       type: "call.decline";
       conversationId: string;
       callId: string;
+      toDeviceId?: string;
       reason?: CallDeclineReason;
     }
-  | { type: "call.cancel"; conversationId: string; callId: string }
+  | { type: "call.cancel"; conversationId: string; callId: string; toDeviceId?: string }
   | {
       type: "call.end";
       conversationId: string;
       callId: string;
+      toDeviceId?: string;
       reason?: CallEndReason;
     }
   | {
       type: "call.signal";
       conversationId: string;
       callId: string;
+      toDeviceId?: string;
       signal: CallSignal;
     }
   | {
@@ -246,6 +249,7 @@ export type ClientFrame =
       type: "call.screen";
       conversationId: string;
       callId: string;
+      toDeviceId?: string;
       sharing: boolean;
     }
   | { type: "ping" };

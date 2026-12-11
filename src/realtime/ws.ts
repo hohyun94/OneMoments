@@ -75,35 +75,41 @@ const clientFrameSchema = z.discriminatedUnion("type", [
     type: z.literal("call.invite"),
     conversationId,
     callId: z.string().uuid(),
+    toDeviceId: z.string().uuid().optional(),
     media: z.enum(["audio", "video"]).default("audio"),
   }),
   z.object({
     type: z.literal("call.accept"),
     conversationId,
     callId: z.string().uuid(),
+    toDeviceId: z.string().uuid().optional(),
     media: z.enum(["audio", "video"]).default("audio"),
   }),
   z.object({
     type: z.literal("call.decline"),
     conversationId,
     callId: z.string().uuid(),
+    toDeviceId: z.string().uuid().optional(),
     reason: z.enum(["declined", "busy", "unsupported"]).optional(),
   }),
   z.object({
     type: z.literal("call.cancel"),
     conversationId,
     callId: z.string().uuid(),
+    toDeviceId: z.string().uuid().optional(),
   }),
   z.object({
     type: z.literal("call.end"),
     conversationId,
     callId: z.string().uuid(),
+    toDeviceId: z.string().uuid().optional(),
     reason: z.enum(["hangup", "failed", "timeout"]).optional(),
   }),
   z.object({
     type: z.literal("call.signal"),
     conversationId,
     callId: z.string().uuid(),
+    toDeviceId: z.string().uuid().optional(),
     signal: z
       .object({
         description: z
@@ -129,6 +135,7 @@ const clientFrameSchema = z.discriminatedUnion("type", [
     type: z.literal("call.screen"),
     conversationId,
     callId: z.string().uuid(),
+    toDeviceId: z.string().uuid().optional(),
     sharing: z.boolean(),
   }),
   z.object({ type: z.literal("ping") }),
@@ -195,12 +202,30 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
 
   const unsubscribeBus = bus.subscribe((event) => {
     if (event.type === "call.relay") {
-      // 시그널링은 저장하지 않고 참여자 연결로만 전달한다.
-      // 발신 기기뿐 아니라 **발신자(사용자)의 다른 기기**에도 되돌리지 않는다
-      // (PC·모바일 동시 로그인 시 반대 기기가 수신 벨을 울리는 문제 방지).
-      for (const connection of hub.connectionsForUsers(event.participantUserIds)) {
-        if (connection.userId === event.fromUserId) continue;
-        hub.send(connection.socket, event.frame);
+      // 벨(초대)은 **사용자 단위**(상대 사용자의 모든 기기), 통화 구간(수락 후 SDP/ICE)은 **기기 단위**로 라우팅한다.
+      // - invite: 상대 사용자의 모든 기기(내 기기에는 보내지 않는다)
+      // - cancel: 상대 사용자의 모든 기기(아직 아무 기기도 받지 않았다)
+      // - accepted/declined/ended: 대상 기기(toDeviceId, 없으면 상대 전 기기) + 내 다른 기기(다른 기기 벨 정지)
+      // - signal/screen: 대상 기기만(없으면 상대 전 기기) — SDP/ICE 가 내 다른 기기로 퍼지지 않게 한다
+      const peerUserIds = event.participantUserIds.filter(
+        (userId) => userId !== event.fromUserId,
+      );
+      const peerConnections = [...hub.connectionsForUsers(peerUserIds)];
+      const targets = event.toDeviceId
+        ? peerConnections.filter((connection) => connection.deviceId === event.toDeviceId)
+        : peerConnections;
+      const frameType = event.frame.type;
+      const includeOwnOtherDevices =
+        frameType === "call.accepted" ||
+        frameType === "call.declined" ||
+        frameType === "call.ended";
+
+      for (const connection of targets) hub.send(connection.socket, event.frame);
+      if (includeOwnOtherDevices) {
+        for (const connection of hub.connectionsForUsers([event.fromUserId])) {
+          if (connection.deviceId === event.fromDeviceId) continue;
+          hub.send(connection.socket, event.frame);
+        }
       }
       return;
     }
@@ -528,6 +553,7 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
             participantUserIds,
             fromUserId: connection.userId,
             fromDeviceId: connection.deviceId,
+            ...(frame.toDeviceId ? { toDeviceId: frame.toDeviceId } : {}),
             frame: relayed,
           });
           // 통화 기록(메타데이터만). 실패해도 시그널링은 계속 진행한다.

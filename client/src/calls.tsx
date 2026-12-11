@@ -42,6 +42,8 @@ export interface CallSession {
   conversationId: string;
   peerUserId: string;
   peerLabel: string;
+  /** 상대 기기 ID. 수락 후 SDP/ICE 시그널링을 그 기기로만 보낸다(없으면 상대 전 기기). */
+  peerDeviceId: string | null;
   direction: "outgoing" | "incoming";
   phase: CallPhase;
   media: "audio" | "video";
@@ -242,6 +244,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         type: "call.signal",
         conversationId: current.conversationId,
         callId: current.callId,
+        ...(current.peerDeviceId ? { toDeviceId: current.peerDeviceId } : {}),
         signal,
       });
     },
@@ -270,6 +273,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           type: "call.end",
           conversationId: current.conversationId,
           callId,
+          ...(current.peerDeviceId ? { toDeviceId: current.peerDeviceId } : {}),
           reason: "failed",
         });
         finish(t("call.error.connectHint"));
@@ -502,6 +506,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
             type: "call.end",
             conversationId: current.conversationId,
             callId,
+            ...(current.peerDeviceId ? { toDeviceId: current.peerDeviceId } : {}),
             reason: "failed",
           });
           finish(t("call.error.connect"));
@@ -542,8 +547,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
   );
 
   const declineInternal = useCallback(
-    (callId: string, conversationId: string, reason: "declined" | "busy" | "unsupported") => {
-      sendFrame({ type: "call.decline", conversationId, callId, reason });
+    (
+      callId: string,
+      conversationId: string,
+      reason: "declined" | "busy" | "unsupported",
+      toDeviceId?: string | null,
+    ) => {
+      sendFrame({
+        type: "call.decline",
+        conversationId,
+        callId,
+        reason,
+        ...(toDeviceId ? { toDeviceId } : {}),
+      });
     },
     [sendFrame],
   );
@@ -589,6 +605,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           conversationId: input.conversationId,
           peerUserId: input.peerUserId,
           peerLabel: input.peerLabel,
+          peerDeviceId: null,
           direction: "outgoing",
           phase: "ended",
           media,
@@ -610,6 +627,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         conversationId: input.conversationId,
         peerUserId: input.peerUserId,
         peerLabel: input.peerLabel,
+        peerDeviceId: null,
         direction: "outgoing",
         phase: "outgoing",
         media,
@@ -657,13 +675,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!current || current.phase !== "incoming") return;
     const cfg = await ensureConfig();
     if (!cfg) {
-      declineInternal(current.callId, current.conversationId, "unsupported");
+      declineInternal(
+      current.callId,
+      current.conversationId,
+      "unsupported",
+      current.peerDeviceId,
+    );
       finish(t("call.error.audioUnavailable"));
       return;
     }
     const pc = await prepareConnection(cfg, current.callId, current.media, "answerer");
     if (!pc) {
-      declineInternal(current.callId, current.conversationId, "unsupported");
+      declineInternal(
+      current.callId,
+      current.conversationId,
+      "unsupported",
+      current.peerDeviceId,
+    );
       return;
     }
     clearTimers();
@@ -675,6 +703,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       type: "call.accept",
       conversationId: current.conversationId,
       callId: current.callId,
+      ...(current.peerDeviceId ? { toDeviceId: current.peerDeviceId } : {}),
       media: current.media,
     });
     // 상대 offer 가 먼저 도착해 있으면 바로 적용한다.
@@ -707,7 +736,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const decline = useCallback(() => {
     const current = sessionRef.current;
     if (!current || current.phase !== "incoming") return;
-    declineInternal(current.callId, current.conversationId, "declined");
+    declineInternal(
+      current.callId,
+      current.conversationId,
+      "declined",
+      current.peerDeviceId,
+    );
     finish(t("call.error.declined"));
   }, [declineInternal, finish]);
 
@@ -725,6 +759,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         type: "call.end",
         conversationId: current.conversationId,
         callId: current.callId,
+        ...(current.peerDeviceId ? { toDeviceId: current.peerDeviceId } : {}),
         reason: "hangup",
       });
     }
@@ -770,6 +805,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         type: "call.screen",
         conversationId: latest.conversationId,
         callId: latest.callId,
+        ...(latest.peerDeviceId ? { toDeviceId: latest.peerDeviceId } : {}),
         sharing,
       });
     };
@@ -889,7 +925,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (call.type === "call.invite") {
         if (current && current.phase !== "ended" && current.phase !== "idle") {
           // 이미 통화 중이면 상대에게 busy 를 알린다.
-          declineInternal(call.callId, call.conversationId, "busy");
+          declineInternal(call.callId, call.conversationId, "busy", call.fromDeviceId);
           return;
         }
         clearTimers();
@@ -898,6 +934,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           conversationId: call.conversationId,
           peerUserId: call.fromUserId,
           peerLabel: findPeerLabel(call.conversationId, call.fromUserId),
+          peerDeviceId: call.fromDeviceId,
           direction: "incoming",
           phase: "incoming",
           media: call.media,
@@ -917,6 +954,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
       switch (call.type) {
         case "call.accepted": {
+          setSession((value) =>
+            value?.callId === call.callId
+              ? { ...value, peerDeviceId: call.fromDeviceId }
+              : value,
+          );
           if (current.direction === "incoming") {
             // 다른 기기에서 먼저 받았다.
             finish(t("call.error.answeredElsewhere"));
@@ -932,6 +974,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
                 type: "call.end",
                 conversationId: call.conversationId,
                 callId: call.callId,
+                ...(current.peerDeviceId ? { toDeviceId: current.peerDeviceId } : {}),
                 reason: "failed",
               });
               return;

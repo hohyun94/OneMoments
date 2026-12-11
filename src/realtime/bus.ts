@@ -39,6 +39,8 @@ export interface CallEvent {
   participantUserIds: string[];
   fromUserId: string;
   fromDeviceId: string;
+  /** 수락 이후 시그널링을 상대의 특정 기기로만 보낼 때 쓴다(없으면 상대 사용자의 모든 기기). */
+  toDeviceId?: string;
   frame: CallServerFrame;
 }
 
@@ -147,6 +149,7 @@ export type SerializedRealtimeEvent =
       participantUserIds: string[];
       fromUserId: string;
       fromDeviceId: string;
+      toDeviceId?: string;
       frame: CallServerFrame;
     };
 
@@ -158,6 +161,7 @@ export function serializeMessageEvent(event: RealtimeEvent): SerializedRealtimeE
       participantUserIds: event.participantUserIds,
       fromUserId: event.fromUserId,
       fromDeviceId: event.fromDeviceId,
+      ...(event.toDeviceId ? { toDeviceId: event.toDeviceId } : {}),
       frame: event.frame,
     };
   }
@@ -214,6 +218,7 @@ export function deserializeMessageEvent(data: SerializedRealtimeEvent): Realtime
       participantUserIds: data.participantUserIds,
       fromUserId: data.fromUserId,
       fromDeviceId: data.fromDeviceId,
+      ...(data.toDeviceId ? { toDeviceId: data.toDeviceId } : {}),
       frame: data.frame,
     };
   }

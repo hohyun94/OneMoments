@@ -970,6 +970,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
         // 앱이 살아 있으면 인앱 벨소리로 알리므로 푸시 알림은 닫는다.
         void closeCallNotification(call.conversationId);
         clearTimers();
+        // 발신자가 사라진 경우(크래시·네트워크 끊김)에도 무한히 울리지 않도록 로컬 타임아웃을 둔다.
+        const ringLimitMs = ((configRef.current?.ringTimeoutSeconds ?? 30) + 10) * 1000;
+        ringTimerRef.current = window.setTimeout(() => {
+          const latest = sessionRef.current;
+          if (latest?.callId !== call.callId || latest.phase !== "incoming") return;
+          finish(t("call.error.noAnswer"));
+        }, ringLimitMs);
         setSession({
           callId: call.callId,
           conversationId: call.conversationId,
@@ -1032,7 +1039,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
           return;
         }
         case "call.declined": {
-          if (current.direction === "outgoing") finish(callDeclineNote(call.reason, locale));
+          if (current.direction === "outgoing") {
+            finish(callDeclineNote(call.reason, locale));
+          } else if (current.direction === "incoming" && current.phase === "incoming") {
+            // 다른 기기에서 거절했다 — 이 기기의 벨도 멈춘다.
+            finish(t("call.error.declinedElsewhere"));
+          }
           return;
         }
         case "call.cancelled": {

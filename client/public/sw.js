@@ -115,6 +115,7 @@ self.addEventListener("push", (event) => {
   const title = typeof payload.title === "string" ? payload.title : "OneMoments";
   const isCall = payload.type === "call";
   const isIncomingCall = isCall && payload.kind === "incoming";
+  const isEndedCall = isCall && payload.kind === "ended";
   const options = {
     body:
       typeof payload.body === "string"
@@ -133,7 +134,9 @@ self.addEventListener("push", (event) => {
     // 수신 통화는 사용자가 처리할 때까지 남기고 진동으로 알린다(지원 기기만).
     requireInteraction: isIncomingCall,
     renotify: isIncomingCall,
-    vibrate: isCall ? [600, 400, 600, 400, 600] : undefined,
+    vibrate: isCall && !isEndedCall ? [600, 400, 600, 400, 600] : undefined,
+    // 다른 기기에서 받음/거절·종료: 같은 tag 로 조용히 교체해 벨·진동을 멈춘다.
+    silent: isEndedCall,
     data: {
       conversationId:
         typeof payload.conversationId === "string" ? payload.conversationId : null,

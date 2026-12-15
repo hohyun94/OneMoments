@@ -18,6 +18,7 @@ import { createVapidKeys, vapidAuthorization } from "../src/push/vapid.js";
 import {
   listActiveSubscriptions,
   removePushSubscription,
+  sendCallDismissedPushes,
   sendIncomingCallPushes,
   sendMessagePushes,
   sendMissedCallPushes,
@@ -524,6 +525,93 @@ describe("web push", () => {
       const serialized = JSON.stringify(payload);
       expect(serialized).not.toContain("sdp");
       expect(serialized).not.toContain("caller");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("replaces the ringing notification when another device handles the call", async () => {
+    const calleeClient = new TestClient(ctx.baseUrl);
+    const registered = await calleeClient.register(
+      `handled${randomBytes(4).toString("hex")}`,
+      createIdentity(),
+    );
+    expect(registered.status).toBe(201);
+    const userId = registered.body.user.id as string;
+    const deviceId = registered.body.device.id as string;
+    const keys = subscriptionKeys();
+
+    const requests: Buffer[] = [];
+    const server: Server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        requests.push(Buffer.concat(chunks));
+        res.statusCode = 201;
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const endpoint = `http://127.0.0.1:${port}/push/handled`;
+    await upsertPushSubscription(ctx.db, {
+      userId,
+      deviceId,
+      endpoint,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+    });
+
+    const conversationId = randomUUID();
+    const callId = randomUUID();
+
+    try {
+      // 온라인 기기는 WS 로 이미 처리 결과를 받으므로 푸시하지 않는다.
+      await sendCallDismissedPushes(ctx.db, vapidTestConfig(), {
+        calleeUserId: userId,
+        conversationId,
+        callId,
+        media: "audio",
+        reason: "answered",
+        onlineDeviceIds: [deviceId],
+      });
+      expect(requests).toHaveLength(0);
+
+      await sendCallDismissedPushes(ctx.db, vapidTestConfig(), {
+        calleeUserId: userId,
+        conversationId,
+        callId,
+        media: "audio",
+        reason: "answered",
+      });
+      expect(requests).toHaveLength(1);
+      const decrypted = decryptWebPushBody(requests[0] as Buffer, keys);
+      const payload = JSON.parse(
+        decrypted.subarray(0, decrypted.length - 1).toString("utf8"),
+      ) as { type: string; kind: string; body: string; tag: string };
+      expect(payload.type).toBe("call");
+      expect(payload.kind).toBe("ended");
+      expect(payload.body).toBe("다른 기기에서 통화를 받았습니다.");
+      // 수신 알림과 같은 tag 라 교체된다.
+      expect(payload.tag).toBe(`onemoments-call-${conversationId}`);
+
+      // 부재중 푸시도 온라인 기기는 제외한다.
+      await sendMissedCallPushes(ctx.db, vapidTestConfig(), {
+        calleeUserId: userId,
+        conversationId,
+        callId,
+        media: "audio",
+        onlineDeviceIds: [deviceId],
+      });
+      expect(requests).toHaveLength(1);
+      await sendMissedCallPushes(ctx.db, vapidTestConfig(), {
+        calleeUserId: userId,
+        conversationId,
+        callId,
+        media: "audio",
+      });
+      expect(requests).toHaveLength(2);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

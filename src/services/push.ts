@@ -116,6 +116,8 @@ export interface MissedCallPushInput {
   conversationId: string;
   callId: string;
   media: "audio" | "video";
+  /** 현재 WS 로 연결된(온라인) 수신 기기 — WS 로 이미 알림을 받았으므로 푸시에서 제외한다. */
+  onlineDeviceIds?: string[];
 }
 
 /**
@@ -226,7 +228,10 @@ export async function sendMissedCallPushes(
   config: Config,
   input: MissedCallPushInput,
 ): Promise<void> {
-  const subscriptions = await listActiveSubscriptions(db, { userIds: [input.calleeUserId] });
+  const subscriptions = await listActiveSubscriptions(db, {
+    userIds: [input.calleeUserId],
+    excludeDeviceIds: input.onlineDeviceIds ?? [],
+  });
   if (subscriptions.length === 0) return;
   await deliverPushes(db, config, subscriptions, missedCallPushPayload(input));
 }
@@ -282,6 +287,51 @@ export async function sendIncomingCallPushes(
     ttlSeconds,
     urgency: "high",
   });
+}
+
+export interface CallDismissedPushInput {
+  calleeUserId: string;
+  conversationId: string;
+  callId: string;
+  media: "audio" | "video";
+  reason: "answered" | "declined";
+}
+
+/**
+ * 통화가 다른 기기에서 처리되었을 때 **오프라인 기기**의 수신 알림을 정리한다.
+ * 같은 tag 를 써서 "통화가 걸려왔습니다" 알림을 조용한 안내로 교체한다(벨·진동 없음).
+ */
+export function callDismissedPushPayload(input: CallDismissedPushInput): Buffer {
+  return Buffer.from(
+    JSON.stringify({
+      type: "call",
+      kind: "ended",
+      title: "OneMoments",
+      body:
+        input.reason === "answered"
+          ? "다른 기기에서 통화를 받았습니다."
+          : "통화가 종료되었습니다.",
+      conversationId: input.conversationId,
+      callId: input.callId,
+      media: input.media,
+      url: `/c/${input.conversationId}?call=${input.callId}`,
+      tag: `onemoments-call-${input.conversationId}`,
+    }),
+    "utf8",
+  );
+}
+
+export async function sendCallDismissedPushes(
+  db: Database,
+  config: Config,
+  input: CallDismissedPushInput & { onlineDeviceIds?: string[] },
+): Promise<void> {
+  const subscriptions = await listActiveSubscriptions(db, {
+    userIds: [input.calleeUserId],
+    excludeDeviceIds: input.onlineDeviceIds ?? [],
+  });
+  if (subscriptions.length === 0) return;
+  await deliverPushes(db, config, subscriptions, callDismissedPushPayload(input));
 }
 
 export interface NewDeviceLoginPushInput {

@@ -131,6 +131,7 @@ export async function sendWebPush(
   payload: Buffer,
   vapid: VapidKeys,
   ttlSeconds: number,
+  urgency: "very-low" | "low" | "normal" | "high" = "normal",
 ): Promise<number> {
   const body = encryptWebPushPayload(payload, {
     p256dh: subscription.p256dh,
@@ -143,7 +144,7 @@ export async function sendWebPush(
       ttl: String(ttlSeconds),
       "content-encoding": "aes128gcm",
       "content-type": "application/octet-stream",
-      urgency: "normal",
+      urgency,
     },
     body: body as unknown as string,
     signal: AbortSignal.timeout(10_000),

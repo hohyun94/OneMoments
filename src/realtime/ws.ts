@@ -15,7 +15,7 @@ import { touchDevice, touchUserLastSeen } from "../services/accounts.js";
 import { isParticipant, requireDirectCallPeer } from "../services/conversations.js";
 import { finishCallLog, markCallAnswered, startCallLog } from "../services/calls.js";
 import { sendEncryptedMessage } from "../services/messageFlow.js";
-import { sendMissedCallPushes } from "../services/push.js";
+import { sendIncomingCallPushes, sendMissedCallPushes } from "../services/push.js";
 import {
   WS_PATH,
   type CallServerFrame,
@@ -187,6 +187,26 @@ function originAllowed(req: IncomingMessage, config: Config): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * 통화 초대 푸시 스로틀(인스턴스 로컬).
+ *
+ * 발신자가 벨이 울리는 동안 5초마다 같은 callId 로 초대를 재전송하므로,
+ * 푸시가 반복 발송되지 않도록 callId 별로 10초에 한 번만 보낸다.
+ */
+const callPushSentAt = new Map<string, number>();
+function shouldSendCallPush(callId: string): boolean {
+  const now = Date.now();
+  const last = callPushSentAt.get(callId) ?? 0;
+  if (now - last < 10_000) return false;
+  callPushSentAt.set(callId, now);
+  if (callPushSentAt.size > 500) {
+    for (const [key, at] of callPushSentAt) {
+      if (now - at > 120_000) callPushSentAt.delete(key);
+    }
+  }
+  return true;
 }
 
 export function createRealtime(options: RealtimeOptions): RealtimeHandle {
@@ -565,6 +585,20 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
               calleeUserId: peerUserId,
               media: frame.media,
             }).catch(() => undefined);
+            // 온라인(WS 연결) 기기는 초대 프레임으로 즉시 벨이 울린다. **오프라인 기기만** 푸시로 깨운다.
+            // 벨 반복(재초대) 때 푸시가 중복되지 않도록 callId 별로 10초에 한 번만 보낸다.
+            if (shouldSendCallPush(frame.callId)) {
+              const onlineDeviceIds = [...hub.connectionsForUsers([peerUserId])].map(
+                (online) => online.deviceId,
+              );
+              void sendIncomingCallPushes(db, config, {
+                calleeUserId: peerUserId,
+                conversationId: frame.conversationId,
+                callId: frame.callId,
+                media: frame.media,
+                onlineDeviceIds,
+              }).catch(() => undefined);
+            }
           } else if (frame.type === "call.accept") {
             void markCallAnswered(db, { callId: frame.callId }).catch(() => undefined);
           } else if (frame.type === "call.decline" || frame.type === "call.cancel" || frame.type === "call.end") {

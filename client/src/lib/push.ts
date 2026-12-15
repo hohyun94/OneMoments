@@ -34,6 +34,20 @@ export async function currentPushSubscription(): Promise<PushSubscription | null
   return registration.pushManager.getSubscription();
 }
 
+/** 통화 알림(수신/부재중)을 닫는다(수락·거절·종료 시). 실패해도 통화 흐름을 막지 않는다. */
+export async function closeCallNotification(conversationId: string): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const notifications = await registration?.getNotifications({
+      tag: `onemoments-call-${conversationId}`,
+    });
+    for (const notification of notifications ?? []) notification.close();
+  } catch {
+    // 알림 정리는 best-effort 다.
+  }
+}
+
 export async function enablePush(): Promise<void> {
   if (!pushSupported()) {
     throw new Error("이 브라우저는 푸시 알림을 지원하지 않습니다.");

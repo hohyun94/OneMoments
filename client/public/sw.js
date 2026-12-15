@@ -114,6 +114,7 @@ self.addEventListener("push", (event) => {
 
   const title = typeof payload.title === "string" ? payload.title : "OneMoments";
   const isCall = payload.type === "call";
+  const isIncomingCall = isCall && payload.kind === "incoming";
   const options = {
     body:
       typeof payload.body === "string"
@@ -129,9 +130,14 @@ self.addEventListener("push", (event) => {
         : isCall
           ? "onemoments-call"
           : "onemoments-message",
+    // 수신 통화는 사용자가 처리할 때까지 남기고 진동으로 알린다(지원 기기만).
+    requireInteraction: isIncomingCall,
+    renotify: isIncomingCall,
+    vibrate: isCall ? [600, 400, 600, 400, 600] : undefined,
     data: {
       conversationId:
         typeof payload.conversationId === "string" ? payload.conversationId : null,
+      callId: typeof payload.callId === "string" ? payload.callId : null,
       // 보안 알림처럼 앱 내 특정 화면으로 보내고 싶을 때 사용한다(예: /devices).
       url: typeof payload.url === "string" ? payload.url : null,
     },

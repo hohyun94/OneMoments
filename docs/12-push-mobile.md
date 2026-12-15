@@ -58,6 +58,30 @@ pnpm push:keys
 - 같은 대화의 알림은 `tag`로 교체된다.
 - TTL 기본 3600초. 푸시 서비스가 404/410을 주면 구독을 삭제하고, 그 외 실패는 `failure_count`만 증가시킨다.
 
+### 통화 알림 payload
+
+```json
+{
+  "type": "call",
+  "kind": "incoming",
+  "title": "OneMoments",
+  "body": "음성 통화가 걸려왔습니다.",
+  "conversationId": "...",
+  "callId": "...",
+  "media": "audio",
+  "url": "/c/<conversationId>?call=<callId>",
+  "tag": "onemoments-call-<conversationId>"
+}
+```
+
+- **수신(벨) 푸시**: `call.invite` 시점에 **오프라인(WS 미연결) 기기 구독에만** 보낸다. 온라인 기기는 WS 초대로 즉시 벨이 울리므로 중복 알림을 띄우지 않는다.
+  - `Urgency: high`, `TTL = CALL_RING_TIMEOUT_SECONDS + 5`(기본 35초).
+  - 발신자가 벨 동안 5초마다 같은 `callId` 로 초대를 재전송하므로, 서버는 `callId` 별로 **10초에 한 번만** 푸시한다.
+  - `tag` 는 부재중 알림과 같아 같은 대화의 통화 알림이 겹치지 않는다.
+- **부재중 푸시**: 응답 전 종료된 통화만 `body: "부재중 음성/영상 통화가 있습니다."`, `type:"call"`(kind 없음).
+- 서비스 워커는 수신 통화 알림에 `requireInteraction`·`vibrate` 를 적용하고, 탭하면 `url` 로 이동한다.
+- 통화 푸시에도 대화 ID·callId·미디어·일반 문구만 담는다(발신자·SDP·내용 없음).
+
 ## 5. 클라이언트
 
 - 기기 관리 → **알림** 카드에서 `알림 켜기`/`알림 끄기`.

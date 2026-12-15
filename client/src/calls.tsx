@@ -27,6 +27,8 @@ import {
   type CameraFacing,
 } from "./lib/call.ts";
 import { useRealtime } from "./realtime.tsx";
+import { startRingtone, stopVibration, vibrateIncomingCall } from "./lib/callRing.ts";
+import { closeCallNotification } from "./lib/push.ts";
 import type {
   CallConfig,
   CallServerFrame,
@@ -100,6 +102,9 @@ interface CallContextValue {
 const CallContext = createContext<CallContextValue | null>(null);
 
 const ENDED_VISIBLE_MS = 4_000;
+
+/** 벨이 울리는 동안 같은 callId 로 초대를 반복하는 간격(수신 기기가 늦게 열려도 받을 수 있게). */
+const INVITE_REPEAT_MS = 5_000;
 /** 연결(ICE)이 붙기까지 기다리는 최대 시간. */
 const CONNECT_TIMEOUT_MS = 15_000;
 
@@ -151,6 +156,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const pendingOfferRef = useRef<CallSignal["description"] | null>(null);
   const ringTimerRef = useRef<number | undefined>(undefined);
+  const inviteTimerRef = useRef<number | undefined>(undefined);
   const endedTimerRef = useRef<number | undefined>(undefined);
   const connectTimerRef = useRef<number | undefined>(undefined);
   const disconnectTimerRef = useRef<number | undefined>(undefined);
@@ -174,6 +180,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const clearTimers = useCallback(() => {
     if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
     ringTimerRef.current = undefined;
+    if (inviteTimerRef.current) window.clearInterval(inviteTimerRef.current);
+    inviteTimerRef.current = undefined;
     if (endedTimerRef.current) window.clearTimeout(endedTimerRef.current);
     endedTimerRef.current = undefined;
     if (connectTimerRef.current) window.clearTimeout(connectTimerRef.current);
@@ -184,6 +192,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
     restartTimerRef.current = undefined;
     restartAttemptsRef.current = 0;
   }, []);
+
+  // 수신 중 벨소리·진동(수락·거절·종료 시 정지)
+  useEffect(() => {
+    if (session?.phase !== "incoming") return;
+    const ringtone = startRingtone();
+    vibrateIncomingCall();
+    const vibrationTimer = window.setInterval(() => vibrateIncomingCall(), 3_000);
+    return () => {
+      ringtone?.stop();
+      window.clearInterval(vibrationTimer);
+      stopVibration();
+    };
+  }, [session?.phase, session?.callId]);
 
   const releaseMedia = useCallback(() => {
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -222,6 +243,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
     (note: string) => {
       clearTimers();
       releaseMedia();
+      // 통화 알림이 남아 있으면 정리한다.
+      const conversationId = sessionRef.current?.conversationId;
+      if (conversationId) void closeCallNotification(conversationId);
       // 부재중/통화 종료가 대화 목록 배지에 즉시 반영되게 한다.
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       setSession((current) => {
@@ -654,12 +678,21 @@ export function CallProvider({ children }: { children: ReactNode }) {
         }
         void refreshCameraDevices();
       }
-      sendFrame({
+      const inviteFrame = {
         type: "call.invite",
         conversationId: input.conversationId,
         callId,
         media,
-      });
+      };
+      sendFrame(inviteFrame);
+      // 벨이 울리는 동안 같은 callId 로 초대를 반복한다.
+      // 수신 기기가 백그라운드였다가 알림을 눌러 열어도 남은 시간 안에 받을 수 있고,
+      // 온라인 기기는 이미 울리고 있으므로 같은 callId 초대를 무시한다.
+      inviteTimerRef.current = window.setInterval(() => {
+        const latest = sessionRef.current;
+        if (!latest || latest.callId !== callId || latest.phase !== "outgoing") return;
+        sendFrame(inviteFrame);
+      }, INVITE_REPEAT_MS);
       ringTimerRef.current = window.setTimeout(() => {
         const latest = sessionRef.current;
         if (latest?.callId !== callId || latest.phase !== "outgoing") return;
@@ -673,6 +706,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const accept = useCallback(async () => {
     const current = sessionRef.current;
     if (!current || current.phase !== "incoming") return;
+    // 수락하면 뜬 통화 알림을 닫는다.
+    void closeCallNotification(current.conversationId);
     const cfg = await ensureConfig();
     if (!cfg) {
       declineInternal(
@@ -923,11 +958,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const current = sessionRef.current;
 
       if (call.type === "call.invite") {
+        if (current && current.callId === call.callId) {
+          // 같은 통화의 재초대(벨 반복) — 이미 울리고 있으면 그대로 둔다.
+          return;
+        }
         if (current && current.phase !== "ended" && current.phase !== "idle") {
           // 이미 통화 중이면 상대에게 busy 를 알린다.
           declineInternal(call.callId, call.conversationId, "busy", call.fromDeviceId);
           return;
         }
+        // 앱이 살아 있으면 인앱 벨소리로 알리므로 푸시 알림은 닫는다.
+        void closeCallNotification(call.conversationId);
         clearTimers();
         setSession({
           callId: call.callId,

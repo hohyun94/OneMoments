@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notInArray } from "drizzle-orm";
 
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
@@ -65,7 +65,7 @@ export async function removePushSubscriptionsForDevice(
 
 export async function listActiveSubscriptions(
   db: Database,
-  input: { userIds: string[]; excludeDeviceId?: string },
+  input: { userIds: string[]; excludeDeviceId?: string; excludeDeviceIds?: string[] },
 ): Promise<PushSubscriptionRow[]> {
   if (input.userIds.length === 0) return [];
   const conditions = [
@@ -74,6 +74,9 @@ export async function listActiveSubscriptions(
   ];
   if (input.excludeDeviceId) {
     conditions.push(ne(pushSubscriptions.deviceId, input.excludeDeviceId));
+  }
+  if (input.excludeDeviceIds && input.excludeDeviceIds.length > 0) {
+    conditions.push(notInArray(pushSubscriptions.deviceId, input.excludeDeviceIds));
   }
 
   return db
@@ -142,6 +145,10 @@ async function deliverPushes(
   config: Config,
   subscriptions: PushSubscriptionRow[],
   payload: Buffer,
+  options: {
+    ttlSeconds?: number;
+    urgency?: "very-low" | "low" | "normal" | "high";
+  } = {},
 ): Promise<void> {
   const vapid = createVapidKeys(config);
   if (!vapid) return;
@@ -152,7 +159,8 @@ async function deliverPushes(
           subscription,
           payload,
           vapid,
-          config.pushTtlSeconds,
+          options.ttlSeconds ?? config.pushTtlSeconds,
+          options.urgency ?? "normal",
         );
         if (status === 404 || status === 410) {
           await db
@@ -221,6 +229,59 @@ export async function sendMissedCallPushes(
   const subscriptions = await listActiveSubscriptions(db, { userIds: [input.calleeUserId] });
   if (subscriptions.length === 0) return;
   await deliverPushes(db, config, subscriptions, missedCallPushPayload(input));
+}
+
+export interface IncomingCallPushInput {
+  calleeUserId: string;
+  conversationId: string;
+  callId: string;
+  media: "audio" | "video";
+}
+
+/**
+ * 통화 수신(벨) 알림.
+ *
+ * **온라인(WS 연결) 기기에는 보내지 않는다**(그 기기들은 WS 초대로 즉시 벨이 울린다).
+ * 오프라인·백그라운드 기기만 깨워 알림을 띄운다. payload 에는 대화 ID·callId·미디어·일반 문구만 둔다.
+ */
+export function incomingCallPushPayload(input: IncomingCallPushInput): Buffer {
+  const label = input.media === "video" ? "영상" : "음성";
+  return Buffer.from(
+    JSON.stringify({
+      type: "call",
+      kind: "incoming",
+      title: "OneMoments",
+      body: `${label} 통화가 걸려왔습니다.`,
+      conversationId: input.conversationId,
+      callId: input.callId,
+      media: input.media,
+      url: `/c/${input.conversationId}?call=${input.callId}`,
+      // 부재중 알림과 같은 tag 를 써서 같은 대화의 통화 알림이 겹치지 않게 한다.
+      tag: `onemoments-call-${input.conversationId}`,
+    }),
+    "utf8",
+  );
+}
+
+export async function sendIncomingCallPushes(
+  db: Database,
+  config: Config,
+  input: IncomingCallPushInput & { onlineDeviceIds?: string[] },
+): Promise<void> {
+  const subscriptions = await listActiveSubscriptions(db, {
+    userIds: [input.calleeUserId],
+    excludeDeviceIds: input.onlineDeviceIds ?? [],
+  });
+  if (subscriptions.length === 0) return;
+  // 벨이 울리는 동안만 의미가 있으므로 링 타임아웃+여유를 TTL 로 두고, 즉시 전달을 위해 high 우선순위를 쓴다.
+  const ttlSeconds = Math.max(
+    5,
+    Math.min(config.pushTtlSeconds, config.calls.ringTimeoutSeconds + 5),
+  );
+  await deliverPushes(db, config, subscriptions, incomingCallPushPayload(input), {
+    ttlSeconds,
+    urgency: "high",
+  });
 }
 
 export interface NewDeviceLoginPushInput {

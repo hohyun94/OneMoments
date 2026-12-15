@@ -81,6 +81,13 @@ const envSchema = z.object({
   ),
   VAPID_SUBJECT: z.string().min(1).default("mailto:admin@example.com"),
   PUSH_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  // 네이티브 FCM(Android). 서비스 계정 JSON 문자열이 있을 때만 활성화된다(키는 env 에만 둔다).
+  FCM_SERVICE_ACCOUNT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  FCM_TOKEN_URL: z.string().url().default("https://oauth2.googleapis.com/token"),
+  FCM_API_BASE_URL: z.string().url().default("https://fcm.googleapis.com"),
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   // Google OAuth(가입·로그인·계정 연결). CLIENT_ID/SECRET/REDIRECT_URL 이 모두 있어야 활성화된다.
   GOOGLE_CLIENT_ID: z.preprocess(
@@ -185,6 +192,8 @@ export interface Config {
   vapidPrivateKey: string | null;
   vapidSubject: string;
   pushTtlSeconds: number;
+  /** 네이티브 FCM 설정. null 이면 네이티브 푸시가 비활성화된다(토큰 등록만 받고 발송하지 않음). */
+  fcm: FcmConfig | null;
   trustProxy: number;
   /** Google OAuth 설정. null 이면 소셜 로그인이 비활성화된다. */
   googleOAuth: GoogleOAuthConfig | null;
@@ -223,6 +232,59 @@ export interface GoogleOAuthConfig {
 }
 
 export type Env = Record<string, string | undefined>;
+
+export interface FcmServiceAccount {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+}
+
+export interface FcmConfig {
+  serviceAccount: FcmServiceAccount;
+  /** OAuth2 토큰 엔드포인트(테스트에서 로컬 스텁으로 바꾼다). */
+  tokenUrl: string;
+  /** FCM API 베이스 URL(테스트에서 로컬 스텁으로 바꾼다). */
+  apiBaseUrl: string;
+}
+
+/** FCM 서비스 계정 JSON(환경변수)을 검증해 설정으로 바꾼다. */
+function parseFcmConfig(
+  raw: string | undefined,
+  tokenUrl: string,
+  apiBaseUrl: string,
+): FcmConfig | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("FCM_SERVICE_ACCOUNT must be valid JSON");
+  }
+  const candidate = parsed as {
+    project_id?: unknown;
+    client_email?: unknown;
+    private_key?: unknown;
+  };
+  if (
+    typeof candidate.project_id !== "string" ||
+    typeof candidate.client_email !== "string" ||
+    typeof candidate.private_key !== "string"
+  ) {
+    throw new Error(
+      "FCM_SERVICE_ACCOUNT must include project_id, client_email and private_key",
+    );
+  }
+  return {
+    serviceAccount: {
+      projectId: candidate.project_id,
+      clientEmail: candidate.client_email,
+      // JSON 문자열 안의 \n 이스케이프를 실제 줄바꿈으로 되돌린다.
+      privateKey: candidate.private_key.replace(/\\n/g, "\n"),
+    },
+    tokenUrl,
+    apiBaseUrl,
+  };
+}
 
 /** 쉼표 구분 URL 목록을 검증해 배열로 만든다(잘못된 스킴은 기동 실패로 알린다). */
 function parseUrlList(raw: string, schemes: string[], name: string): string[] {
@@ -354,6 +416,11 @@ export function loadConfig(env: Env = process.env): Config {
     vapidPrivateKey: value.VAPID_PRIVATE_KEY ?? null,
     vapidSubject: value.VAPID_SUBJECT,
     pushTtlSeconds: value.PUSH_TTL_SECONDS,
+    fcm: parseFcmConfig(
+      value.FCM_SERVICE_ACCOUNT,
+      value.FCM_TOKEN_URL,
+      value.FCM_API_BASE_URL,
+    ),
     trustProxy: value.TRUST_PROXY,
     googleOAuth,
     oauthStateTtlSeconds: value.OAUTH_STATE_TTL_SECONDS,

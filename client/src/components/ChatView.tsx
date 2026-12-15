@@ -2208,7 +2208,9 @@ export function ChatView({
                 <Phone className="h-4 w-4" aria-hidden />
                 <span className="truncate">{target.name}</span>
                 <span className="ml-auto shrink-0 text-[11px] text-zinc-500">
-                  {platformLabel(target.platform)}
+                  {target.online
+                    ? t("call.targetOnline")
+                    : t("call.targetPush")} · {platformLabel(target.platform)}
                 </span>
               </Button>
             </li>

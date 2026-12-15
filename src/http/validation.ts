@@ -297,6 +297,12 @@ export const pushUnsubscribeBodySchema = z.object({
   endpoint: z.string().url().max(2048),
 });
 
+/** 네이티브 FCM/APNs 토큰 등록. 토큰은 기기·사용자에 묶이며 로그에 남기지 않는다. */
+export const nativePushTokenBodySchema = z.object({
+  token: z.string().trim().min(10).max(4096),
+  platform: z.enum(["android", "ios"]),
+});
+
 export const markReadBodySchema = z.object({
   messageId: z.string().uuid(),
 });

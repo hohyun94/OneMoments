@@ -1,8 +1,10 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet } from "react-router-dom";
 
 import { CallProvider } from "../calls.tsx";
 import { api } from "../lib/api.ts";
+import { registerNativePush } from "../lib/nativePush.ts";
 import { RealtimeProvider } from "../realtime.tsx";
 import { useSession } from "../session.tsx";
 import type { ConversationSummary } from "../types.ts";
@@ -26,6 +28,17 @@ export function RealtimeLayout() {
     refetchInterval: 30_000,
   });
   const conversationIds = (conversationsQuery.data ?? []).map((item) => item.id);
+
+  // 네이티브 앱이면 FCM 토큰을 서버에 등록한다(백그라운드/잠금 통화 수신용).
+  useEffect(() => {
+    if (!enabled) return;
+    void registerNativePush();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void registerNativePush();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [enabled]);
 
   return (
     <RealtimeProvider enabled={enabled} conversationIds={conversationIds}>

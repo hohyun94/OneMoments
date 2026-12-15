@@ -33,6 +33,8 @@ export async function startCallLog(
     callerUserId: string;
     calleeUserId: string;
     media?: "audio" | "video";
+    /** 발신자가 지정한 대상 기기(오프라인 네이티브 푸시 대상 추적용). */
+    calleeDeviceId?: string | null;
   },
 ): Promise<void> {
   await db
@@ -44,8 +46,35 @@ export async function startCallLog(
       calleeUserId: input.calleeUserId,
       status: "ringing",
       media: input.media ?? "audio",
+      calleeDeviceId: input.calleeDeviceId ?? null,
     })
     .onConflictDoNothing({ target: callLogs.callId });
+}
+
+/** 통화의 수신자·대상 기기·미디어(수락/종료 시 네이티브 푸시 대상 판단용). */
+export async function getCallLogTarget(
+  db: Database,
+  callId: string,
+): Promise<{
+  calleeUserId: string;
+  calleeDeviceId: string | null;
+  media: "audio" | "video";
+} | null> {
+  const [row] = await db
+    .select({
+      calleeUserId: callLogs.calleeUserId,
+      calleeDeviceId: callLogs.calleeDeviceId,
+      media: callLogs.media,
+    })
+    .from(callLogs)
+    .where(eq(callLogs.callId, callId))
+    .limit(1);
+  if (!row) return null;
+  return {
+    calleeUserId: row.calleeUserId,
+    calleeDeviceId: row.calleeDeviceId,
+    media: row.media === "video" ? "video" : "audio",
+  };
 }
 
 /** 수락 시각만 기록한다(최종 상태·길이는 종료 시 계산). */
@@ -76,7 +105,12 @@ export async function finishCallLog(
     userId: string;
     reason?: string;
   },
-): Promise<{ status: CallLogStatus; calleeUserId: string; media: "audio" | "video" } | null> {
+): Promise<{
+  status: CallLogStatus;
+  calleeUserId: string;
+  calleeDeviceId: string | null;
+  media: "audio" | "video";
+} | null> {
   const statusExpression =
     input.event === "decline"
       ? sql`'declined'`
@@ -96,12 +130,14 @@ export async function finishCallLog(
     .returning({
       status: callLogs.status,
       calleeUserId: callLogs.calleeUserId,
+      calleeDeviceId: callLogs.calleeDeviceId,
       media: callLogs.media,
     });
   if (!row) return null;
   return {
     status: row.status as CallLogStatus,
     calleeUserId: row.calleeUserId,
+    calleeDeviceId: row.calleeDeviceId,
     media: row.media === "video" ? "video" : "audio",
   };
 }

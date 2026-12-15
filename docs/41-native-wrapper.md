@@ -168,6 +168,52 @@ pnpm patch-commit <출력된 임시 경로>
 npx cap sync android      # capacitor.settings.gradle 의 .pnpm 경로 재생성
 ```
 
+## 네이티브 푸시(FCM) — 백그라운드/잠금에서 통화 수신
+
+웹뷰는 Web Push 를 받지 못하므로, 네이티브 앱은 **FCM** 으로 통화/부재중 알림을 받는다.
+
+### 설정 (사용자 준비물)
+
+1. Firebase 프로젝트 → Android 앱(`com.onemoments.app`) 등록 → **`google-services.json`** 을 `android/app/` 에 둔다.
+   - 파일이 없으면 `android/app/build.gradle` 이 google-services 플러그인을 건너뛰고, 앱은 FCM 없이 동작한다.
+2. Firebase 서비스 계정 키(JSON)를 서버 env **`FCM_SERVICE_ACCOUNT`** 로 넣는다(키는 env 에만, 로그/DB 금지).
+   - `FCM_TOKEN_URL`·`FCM_API_BASE_URL` 은 기본값(Google)이며 테스트에서 로컬 스텁으로 바꾼다.
+3. 앱을 다시 빌드한다: `npx cap sync android` → APK.
+
+### 동작
+
+| 단계 | 내용 |
+|---|---|
+| 토큰 등록 | 앱이 시작/포그라운드 복귀 시 `NativePush.getToken()` → `POST /api/push/native {token, platform:"android"}` (세션+CSRF). 5분 스로틀 |
+| 통화 대상 | `GET /api/call/targets` 는 상대의 **온라인(WS)** 기기 + **FCM 토큰이 있는 기기**를 반환(`online`, `nativePush` 표시). 발신자가 하나를 고른다 |
+| 오프라인 대상 초대 | 서버가 대상 기기 토큰으로 **data 메시지**(`type:"call", kind:"incoming", conversationId, callId, media`, 우선순위 HIGH, TTL=링+5초) 발송(10초 스로틀) |
+| 알림 | `OneMomentsMessagingService` 가 채널 `onemoments_call`(높은 중요도·벨소리·진동)로 로컬 알림 + **full-screen intent**. 탭하면 `/c/<id>?call=<callId>` 로 이동 |
+| 수락 | 앱이 열리며 WS 재연결 → 발신자의 **5초 재초대**가 WS 로 도착 → 인앱 수신 화면에서 수락 → WebRTC 연결 |
+| 부재중/종료 | 대상이 오프라인이면 `kind:"missed"`(부재중) / `kind:"ended"`(다른 기기 수락·거절, 알림 제거) FCM |
+| 정리 | 로그아웃(`/api/auth/logout`)·`DELETE /api/push/native`·기기 폐기·계정 삭제 시 토큰 삭제. `UNREGISTERED` 응답이면 서버가 자동 삭제 |
+
+### 코드
+
+| 위치 | 역할 |
+|---|---|
+| `src/push/fcm.ts` | 서비스 계정 RS256 JWT → OAuth2 토큰 캐시 → HTTP v1 `messages:send`(data 전용, high, TTL) |
+| `src/services/nativePush.ts` | 토큰 저장/조회/정리, 수신·부재중·종료 data 메시지, 발송 실패/해지 처리 |
+| `src/routes/push.ts` | `POST/DELETE /api/push/native` |
+| `src/routes/calls.ts` | `/api/call/targets` 에 `online`·`nativePush` 포함 |
+| `src/realtime/ws.ts` | 오프라인 대상 초대 시 FCM 발송, 수락/거절/종료 시 상태 FCM |
+| `android/.../NativePushPlugin.java` | FCM 토큰 조회, `POST_NOTIFICATIONS` 런타임 요청 |
+| `android/.../OneMomentsMessagingService.java` | data 메시지 → 로컬 통화/부재중 알림, `ended` 시 알림 제거 |
+| `android/.../MainActivity.java` | 알림 탭 딥링크(`/c/<id>?call=<callId>`) 로드 |
+| `client/src/lib/nativePush.ts` | Capacitor 플러그인 호출 + 서버 등록(`RealtimeLayout` 에서 실행) |
+
+### 한계
+
+- **통화 수락/거절을 알림에서 직접** 하지는 못한다(탭 → 앱의 수신 화면에서 수락: 1탭). 네이티브 WS 클라이언트가 없기 때문이며, 필요하면 브리지 플러그인으로 확장한다.
+- Android 14+ 의 `USE_FULL_SCREEN_INTENT` 는 통화/알람 앱만 허용된다. 미허용이어도 **heads-up 알림**으로 대체된다.
+- Doze/OEM 배터리 최적화가 강하면 FCM 지연이 생길 수 있다(고우선순위 메시지로 최소화).
+- **메시지 알림은 아직 FCM 으로 보내지 않는다**(통화 관련만). 확장 시 같은 경로로 `type:"message"` 를 추가한다.
+- iOS 는 별도 래퍼 + APNs(PushKit/CallKit)가 필요하다(범위 외).
+
 ## 제한
 
 - 사용자가 앱을 **강제 종료**하면 추적이 멈춘다(포그라운드 서비스도 함께 종료).
@@ -178,4 +224,4 @@ npx cap sync android      # capacitor.settings.gradle 의 .pnpm 경로 재생성
   다음 단계: `@capacitor/local-notifications` 로 권한을 요청하거나 플러그인의 요청 코드를 추가한다.
 - iOS 는 이 문서 범위가 아니다(`@capacitor/geolocation` 는 백그라운드 미지원,
   CoreLocation 의 "Always" 권한 설계가 별도로 필요).
-- 푸시는 여전히 Web Push 를 쓴다. 네이티브 알림을 쓰려면 FCM 을 별도로 붙여야 한다.
+- 푸시: 통화 수신/부재중은 **FCM**(위 "네이티브 푸시(FCM)" 절), 일반 메시지는 브라우저 Web Push 를 쓴다.

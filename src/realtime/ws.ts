@@ -13,11 +13,19 @@ import { resolveSession, type AuthContext } from "../http/middleware.js";
 import { toMessageView } from "../http/serializers.js";
 import { touchDevice, touchUserLastSeen } from "../services/accounts.js";
 import { isParticipant, requireDirectCallPeer } from "../services/conversations.js";
-import { finishCallLog, markCallAnswered, startCallLog } from "../services/calls.js";
+import {
+  finishCallLog,
+  getCallLogTarget,
+  markCallAnswered,
+  startCallLog,
+} from "../services/calls.js";
 import { sendEncryptedMessage } from "../services/messageFlow.js";
 import {
-  sendMissedCallPushes,
-} from "../services/push.js";
+  hasNativePushToken,
+  sendCallStateFcm,
+  sendIncomingCallFcm,
+} from "../services/nativePush.js";
+import { sendMissedCallPushes } from "../services/push.js";
 import { defaultPresence, type PresenceRegistry } from "./presence.js";
 import {
   WS_PATH,
@@ -192,6 +200,24 @@ function originAllowed(req: IncomingMessage, config: Config): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * 오프라인 네이티브 기기용 통화 푸시 스로틀(인스턴스 로컬).
+ * 발신자가 벨 동안 5초마다 같은 callId 로 초대를 재전송하므로 10초에 한 번만 보낸다.
+ */
+const nativeCallPushSentAt = new Map<string, number>();
+function shouldSendNativeCallPush(callId: string): boolean {
+  const now = Date.now();
+  const last = nativeCallPushSentAt.get(callId) ?? 0;
+  if (now - last < 10_000) return false;
+  nativeCallPushSentAt.set(callId, now);
+  if (nativeCallPushSentAt.size > 500) {
+    for (const [key, at] of nativeCallPushSentAt) {
+      if (now - at > 120_000) nativeCallPushSentAt.delete(key);
+    }
+  }
+  return true;
 }
 
 export function createRealtime(options: RealtimeOptions): RealtimeHandle {
@@ -519,11 +545,20 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
             conversationId: frame.conversationId,
             userId: connection.userId,
           });
-          // 대상 기기를 지정한 초대는 **그 기기가 온라인일 때만** 보낸다(온라인 세션이 없으면 발신 불가).
+          // 대상 기기를 지정한 초대는 **온라인** 이거나 **네이티브 푸시(FCM) 토큰이 있는** 기기에만 보낸다.
+          // 둘 다 아니면(오프라인 + 푸시 불가) 발신 자체를 거부한다.
+          let inviteTargetOffline = false;
           if (frame.type === "call.invite" && frame.toDeviceId) {
             if (!presence.isDeviceOnline(peerUserId, frame.toDeviceId)) {
-              sendError(socket, "CALL_TARGET_OFFLINE", "The selected device is offline");
-              return;
+              const reachable = await hasNativePushToken(db, {
+                userId: peerUserId,
+                deviceId: frame.toDeviceId,
+              });
+              if (!reachable) {
+                sendError(socket, "CALL_TARGET_OFFLINE", "The selected device is offline");
+                return;
+              }
+              inviteTargetOffline = true;
             }
           }
           const base = {
@@ -578,9 +613,40 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
               callerUserId: connection.userId,
               calleeUserId: peerUserId,
               media: frame.media,
+              calleeDeviceId: frame.toDeviceId ?? null,
             }).catch(() => undefined);
+            // 오프라인 대상 기기는 FCM 으로 깨워 수신 알림을 띄운다(10초 스로틀).
+            if (
+              frame.toDeviceId &&
+              inviteTargetOffline &&
+              shouldSendNativeCallPush(frame.callId)
+            ) {
+              void sendIncomingCallFcm(db, config, {
+                calleeUserId: peerUserId,
+                deviceId: frame.toDeviceId,
+                conversationId: frame.conversationId,
+                callId: frame.callId,
+                media: frame.media,
+              }).catch(() => undefined);
+            }
           } else if (frame.type === "call.accept") {
             void markCallAnswered(db, { callId: frame.callId }).catch(() => undefined);
+            // 오프라인 대상 기기가 있으면 "다른 기기에서 받음"으로 알림을 정리한다.
+            void getCallLogTarget(db, frame.callId)
+              .then((target) => {
+                if (!target?.calleeDeviceId) return;
+                if (presence.isDeviceOnline(target.calleeUserId, target.calleeDeviceId)) return;
+                return sendCallStateFcm(db, config, {
+                  userId: target.calleeUserId,
+                  deviceId: target.calleeDeviceId,
+                  kind: "ended",
+                  reason: "answered",
+                  conversationId: frame.conversationId,
+                  callId: frame.callId,
+                  media: target.media,
+                });
+              })
+              .catch(() => undefined);
           } else if (frame.type === "call.decline" || frame.type === "call.cancel" || frame.type === "call.end") {
             void finishCallLog(db, {
               callId: frame.callId,
@@ -594,19 +660,41 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
               reason: "reason" in frame ? frame.reason : undefined,
             })
               .then((finished) => {
-                // 응답 전에 끝난 통화만 수신자에게 부재중 알림을 보낸다(거절·완료는 제외).
-                if (finished?.status !== "missed") return;
-                // 온라인 기기는 WS 로 이미 취소·종료를 받았으므로 오프라인 기기에만 보낸다.
+                if (!finished) return;
                 const onlineCalleeDevices = [
                   ...hub.connectionsForUsers([finished.calleeUserId]),
                 ].map((online) => online.deviceId);
-                return sendMissedCallPushes(db, config, {
-                  calleeUserId: finished.calleeUserId,
-                  conversationId: frame.conversationId,
-                  callId: frame.callId,
-                  media: finished.media,
-                  onlineDeviceIds: onlineCalleeDevices,
-                });
+                const tasks: Array<Promise<void>> = [];
+                // 응답 전에 끝난 통화만 수신자에게 부재중 알림을 보낸다(거절·완료는 제외).
+                if (finished.status === "missed") {
+                  tasks.push(
+                    sendMissedCallPushes(db, config, {
+                      calleeUserId: finished.calleeUserId,
+                      conversationId: frame.conversationId,
+                      callId: frame.callId,
+                      media: finished.media,
+                      onlineDeviceIds: onlineCalleeDevices,
+                    }),
+                  );
+                }
+                // 네이티브로 깨운 대상 기기가 오프라인이면 상태 알림(부재중/종료)을 보낸다.
+                if (
+                  finished.calleeDeviceId &&
+                  !onlineCalleeDevices.includes(finished.calleeDeviceId)
+                ) {
+                  tasks.push(
+                    sendCallStateFcm(db, config, {
+                      userId: finished.calleeUserId,
+                      deviceId: finished.calleeDeviceId,
+                      kind: finished.status === "missed" ? "missed" : "ended",
+                      ...(frame.type === "call.decline" ? { reason: "declined" as const } : {}),
+                      conversationId: frame.conversationId,
+                      callId: frame.callId,
+                      media: finished.media,
+                    }),
+                  );
+                }
+                return Promise.all(tasks).then(() => undefined);
               })
               .catch(() => undefined);
           }

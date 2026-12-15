@@ -248,7 +248,12 @@ describe("voice call logs", () => {
       userId: alice.userId,
     });
     // 부재중 확정 → ws 는 이 값으로 수신자에게 푸시를 보낸다.
-    expect(missed).toEqual({ status: "missed", calleeUserId: bob.userId, media: "video" });
+    expect(missed).toEqual({
+      status: "missed",
+      calleeUserId: bob.userId,
+      calleeDeviceId: null,
+      media: "video",
+    });
 
     const unknown = await finishCallLog(ctx.db, {
       callId: randomUUID(),

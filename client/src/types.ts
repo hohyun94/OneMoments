@@ -162,6 +162,10 @@ export interface CallTarget {
   id: string;
   name: string;
   platform: DevicePlatform;
+  /** WS 로 연결된 세션 — 즉시 벨. */
+  online: boolean;
+  /** 네이티브 앱 FCM 토큰이 등록된 세션 — 백그라운드/잠금에서도 푸시로 벨. */
+  nativePush: boolean;
 }
 
 export interface ReadReceipt {

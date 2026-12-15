@@ -5,6 +5,7 @@ import type { Database } from "../db/client.js";
 import { AppError, asyncHandler } from "../http/errors.js";
 import { getAuth, requireCsrf, requireSession } from "../http/middleware.js";
 import {
+  nativePushTokenBodySchema,
   pushSubscriptionBodySchema,
   pushUnsubscribeBodySchema,
 } from "../http/validation.js";
@@ -13,6 +14,10 @@ import {
   removePushSubscription,
   upsertPushSubscription,
 } from "../services/push.js";
+import {
+  removeNativePushTokensForDevice,
+  upsertNativePushToken,
+} from "../services/nativePush.js";
 
 export function createPushRouter(db: Database, config: Config): Router {
   const router = Router();
@@ -80,6 +85,40 @@ export function createPushRouter(db: Database, config: Config): Router {
         deviceId: auth.deviceId,
         endpoint: body.endpoint,
       });
+      res.status(204).end();
+    }),
+  );
+
+  /**
+   * 네이티브 앱 FCM 토큰 등록/갱신.
+   * 서버에 FCM 서비스 계정이 없어도 토큰은 저장해 둔다(설정 후 바로 발송 가능).
+   */
+  router.post(
+    "/native",
+    session,
+    csrf,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const body = nativePushTokenBodySchema.parse(req.body ?? {});
+      const row = await upsertNativePushToken(db, {
+        userId: auth.userId,
+        deviceId: auth.deviceId,
+        platform: body.platform,
+        token: body.token,
+      });
+      // 토큰 원문은 응답에도 담지 않는다.
+      res.status(201).json({ token: { id: row.id } });
+    }),
+  );
+
+  /** 로그아웃/기기 정리 시 이 기기의 네이티브 토큰을 모두 삭제한다. */
+  router.delete(
+    "/native",
+    session,
+    csrf,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      await removeNativePushTokensForDevice(db, auth.deviceId);
       res.status(204).end();
     }),
   );

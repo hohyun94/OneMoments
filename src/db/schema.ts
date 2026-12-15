@@ -595,6 +595,36 @@ export const pushSubscriptions = pgTable(
   ],
 );
 
+/**
+ * 네이티브 앱(Android/iOS)의 FCM/APNs 토큰.
+ *
+ * Web Push(`push_subscriptions`)와 스키마가 달라 분리한다. 토큰은 기기·사용자에 묶이며
+ * 로그아웃·기기 폐기·계정 삭제 시 삭제한다. 토큰 원문은 로그에 남기지 않는다.
+ */
+export const nativePushTokens = pgTable(
+  "native_push_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    /** android | ios */
+    platform: text("platform").notNull(),
+    token: text("token").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    failureCount: integer("failure_count").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("native_push_tokens_token_uq").on(table.token),
+    index("native_push_tokens_user_idx").on(table.userId),
+    index("native_push_tokens_device_idx").on(table.deviceId),
+  ],
+);
+
 export const loginProfiles = pgTable(
   "login_profiles",
   {
@@ -693,6 +723,10 @@ export const callLogs = pgTable(
     status: text("status").notNull(),
     /** audio | video */
     media: text("media").notNull().default("audio"),
+    /** 벨을 울린 대상 기기(발신자가 지정한 세션). 지정하지 않은 구버전 초대는 null. */
+    calleeDeviceId: uuid("callee_device_id").references(() => devices.id, {
+      onDelete: "set null",
+    }),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     answeredAt: timestamp("answered_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
@@ -993,6 +1027,7 @@ export type ConversationRow = typeof conversations.$inferSelect;
 export type ParticipantRow = typeof conversationParticipants.$inferSelect;
 export type AttachmentRow = typeof attachments.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+export type NativePushTokenRow = typeof nativePushTokens.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type MessageKeyRow = typeof messageKeys.$inferSelect;
 export type MessageReadRow = typeof messageReads.$inferSelect;

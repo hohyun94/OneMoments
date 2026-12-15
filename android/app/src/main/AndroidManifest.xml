@@ -33,6 +33,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- FCM data 메시지를 통화/부재중 로컬 알림으로 바꾼다. -->
+        <service
+            android:name=".OneMomentsMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 
     <!-- Permissions -->
@@ -52,6 +61,15 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!--
+      FCM 통화 알림.
+      - POST_NOTIFICATIONS: Android 13+ 알림 표시(런타임 요청).
+      - USE_FULL_SCREEN_INTENT: 잠금 화면에서 수신 통화 화면을 띄운다(Android 14+ 는 통화/알람 앱만 허용,
+        Play Console 에 사유 제출 필요. 미허용이어도 heads-up 알림으로 대체된다).
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!--
       실시간 위치 공유(백그라운드) 권한.

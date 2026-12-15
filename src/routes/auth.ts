@@ -16,6 +16,7 @@ import type { Database } from "../db/client.js";
 import type { UserRow } from "../db/schema.js";
 import { AppError, asyncHandler } from "../http/errors.js";
 import { recordAuthEvent } from "../services/authEvents.js";
+import { removeNativePushTokensForDevice } from "../services/nativePush.js";
 import { removePushSubscriptionsForDevice, sendNewDeviceLoginPushes } from "../services/push.js";
 import {
   createRateLimiter,
@@ -495,6 +496,7 @@ export function createAuthRouter(db: Database, config: Config): Router {
       });
       await deleteSession(db, auth.sessionId);
       await removePushSubscriptionsForDevice(db, auth.deviceId);
+      await removeNativePushTokensForDevice(db, auth.deviceId);
       res.clearCookie(SESSION_COOKIE, clearSessionCookieOptions(config));
       res.status(204).end();
     }),

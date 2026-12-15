@@ -31,6 +31,12 @@ export interface TestContextOptions {
   signupMode?: "open" | "invite" | "closed";
   /** 지정하면 Web Push 가 활성화된다(라우트에서 보내는 푸시까지 검증할 때). */
   webPush?: { publicKey: string; privateKey: string; subject?: string };
+  /** 지정하면 네이티브 FCM 이 활성화된다(서비스 계정 + 로컬 스텁 URL). */
+  fcm?: {
+    serviceAccount: { projectId: string; clientEmail: string; privateKey: string };
+    tokenUrl: string;
+    apiBaseUrl: string;
+  };
   /** 스텁 IdP 를 붙일 때 넘긴다. 넘기면 Google OAuth 가 활성화된다. */
   googleOAuth?: {
     authorizeUrl: string;
@@ -89,6 +95,17 @@ export async function createTestContext(
           VAPID_PUBLIC_KEY: options.webPush.publicKey,
           VAPID_PRIVATE_KEY: options.webPush.privateKey,
           VAPID_SUBJECT: options.webPush.subject ?? "mailto:push@example.com",
+        }
+      : {}),
+    ...(options.fcm
+      ? {
+          FCM_SERVICE_ACCOUNT: JSON.stringify({
+            project_id: options.fcm.serviceAccount.projectId,
+            client_email: options.fcm.serviceAccount.clientEmail,
+            private_key: options.fcm.serviceAccount.privateKey,
+          }),
+          FCM_TOKEN_URL: options.fcm.tokenUrl,
+          FCM_API_BASE_URL: options.fcm.apiBaseUrl,
         }
       : {}),
     ...(options.googleOAuth

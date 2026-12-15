@@ -323,6 +323,13 @@
       "when": 1796702530387,
       "tag": "0045_rich_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797333411749,
+      "tag": "0046_closed_patriot",
+      "breakpoints": true
     }
   ]
 }

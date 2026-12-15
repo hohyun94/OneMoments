@@ -40,6 +40,8 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      # 네이티브(Android) FCM 서비스 계정 JSON. 비우면 네이티브 푸시 발송 비활성.
+      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
       # 1:1 음성 통화(WebRTC). TURN 을 쓰려면 CALL_TURN_URLS + CALL_TURN_SECRET 을 함께 넣는다.
       CALL_ENABLED: ${CALL_ENABLED:-true}
       CALL_STUN_URLS: ${CALL_STUN_URLS:-}

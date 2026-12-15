@@ -98,6 +98,7 @@ import { useSession } from "../session.tsx";
 import { useCall } from "../calls.tsx";
 import type {
   ActiveDevice,
+  CallTarget,
   ConversationSummary,
   Device,
   MessagePage,
@@ -116,6 +117,7 @@ import { CallHistoryDialog } from "./CallHistoryDialog.tsx";
 import { GroupSettingsDialog } from "./GroupSettingsDialog.tsx";
 import { AutoDeleteDialog } from "./AutoDeleteDialog.tsx";
 import { computeSafetyNumber, type SafetyNumber } from "../lib/safety.ts";
+import { platformLabel } from "../lib/device.ts";
 import { requestHistorySync } from "../lib/historyShare.ts";
 import {
   ATTACHMENT_NAME_MAX,
@@ -442,6 +444,17 @@ export function ChatView({
     [textMessages],
   );
 
+  const [callTargetsOpen, setCallTargetsOpen] = useState(false);
+  const [callTargets, setCallTargets] = useState<CallTarget[]>([]);
+  const [callTargetMedia, setCallTargetMedia] = useState<"audio" | "video">("audio");
+  const [callNotice, setCallNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!callNotice) return;
+    const timer = window.setTimeout(() => setCallNotice(null), 4_000);
+    return () => window.clearTimeout(timer);
+  }, [callNotice]);
+
   // 과거 메시지를 읽을 수 없고 이력 공유가 켜져 있으면 내 다른 기기에 키 공유를 요청한다.
   const lastHistorySyncRef = useRef(0);
   function requestHistorySyncOnce(): void {
@@ -455,6 +468,39 @@ export function ChatView({
     if (inaccessibleCount === 0) return;
     requestHistorySyncOnce();
   }, [inaccessibleCount, conversation.id, historySharingEnabled]);
+
+  /**
+   * 통화 버튼: 상대의 **온라인 기기**를 조회해
+   * 1대면 바로, 여러 대면 선택 후 그 기기에만 벨을 울린다(온라인 기기가 없으면 발신 불가).
+   */
+  async function beginCall(media: "audio" | "video"): Promise<void> {
+    if (!peer?.id) return;
+    const base = {
+      conversationId: conversation.id,
+      peerUserId: peer.id,
+      peerLabel: peer.username ? `@${peer.username}` : t("chat.peerFallback"),
+      media,
+    };
+    try {
+      const response = await api<{ targets: CallTarget[] }>(
+        `/api/call/targets?conversationId=${conversation.id}`,
+      );
+      const targets = response.targets;
+      if (targets.length === 0) {
+        setCallNotice(t("call.error.peerOffline"));
+        return;
+      }
+      if (targets.length === 1) {
+        await call.startCall({ ...base, targetDeviceId: targets[0]?.id });
+        return;
+      }
+      setCallTargets(targets);
+      setCallTargetMedia(media);
+      setCallTargetsOpen(true);
+    } catch {
+      setCallNotice(t("call.error.peerOffline"));
+    }
+  }
   const chronological = useMemo(() => [...textMessages].reverse(), [textMessages]);
   const latestId = textMessages[0]?.id;
 
@@ -1814,11 +1860,7 @@ export function ChatView({
               variant="ghost"
               size="icon"
               onClick={() =>
-                void call.startCall({
-                  conversationId: conversation.id,
-                  peerUserId: peer?.id ?? "",
-                  peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
-                })
+                void beginCall("audio")
               }
               aria-label={t("chat.callAudio")}
             >
@@ -1830,12 +1872,7 @@ export function ChatView({
               variant="ghost"
               size="icon"
               onClick={() =>
-                void call.startCall({
-                  conversationId: conversation.id,
-                  peerUserId: peer?.id ?? "",
-                  peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
-                  media: "video",
-                })
+                void beginCall("video")
               }
               aria-label={t("chat.callVideo")}
             >
@@ -1934,11 +1971,7 @@ export function ChatView({
             variant="ghost"
             size="sm"
             onClick={() =>
-              void call.startCall({
-                conversationId: conversation.id,
-                peerUserId: peer?.id ?? "",
-                peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
-              })
+              void beginCall("audio")
             }
             aria-label={t("chat.callAudio")}
             title={t("chat.callAudio")}
@@ -1951,12 +1984,7 @@ export function ChatView({
             variant="ghost"
             size="sm"
             onClick={() =>
-              void call.startCall({
-                conversationId: conversation.id,
-                peerUserId: peer?.id ?? "",
-                peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
-                media: "video",
-              })
+              void beginCall("video")
             }
             aria-label={t("chat.callVideo")}
             title={t("chat.callVideo")}
@@ -1993,6 +2021,12 @@ export function ChatView({
           <MoreHorizontal className="h-4 w-4" aria-hidden />
         </Button>
       </header>
+
+      {callNotice ? (
+        <div className="border-b border-zinc-200 bg-white px-4 py-2">
+          <Alert>{callNotice}</Alert>
+        </div>
+      ) : null}
 
       {actionsOpen ? (
         <div className="relative z-40 border-b border-zinc-200 bg-white px-2 py-1 md:hidden">
@@ -2147,6 +2181,40 @@ export function ChatView({
           )}
         </div>
       ) : null}
+
+      <Dialog
+        open={callTargetsOpen}
+        onClose={() => setCallTargetsOpen(false)}
+        title={t("call.targetTitle")}
+      >
+        <p className="text-xs text-zinc-500">{t("call.targetNote")}</p>
+        <ul className="mt-3 space-y-2">
+          {callTargets.map((target) => (
+            <li key={target.id}>
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => {
+                  setCallTargetsOpen(false);
+                  void call.startCall({
+                    conversationId: conversation.id,
+                    peerUserId: peer?.id ?? "",
+                    peerLabel: peer?.username ? `@${peer.username}` : t("chat.peerFallback"),
+                    media: callTargetMedia,
+                    targetDeviceId: target.id,
+                  });
+                }}
+              >
+                <Phone className="h-4 w-4" aria-hidden />
+                <span className="truncate">{target.name}</span>
+                <span className="ml-auto shrink-0 text-[11px] text-zinc-500">
+                  {platformLabel(target.platform)}
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Dialog>
 
       <Dialog open={aliasOpen} onClose={() => setAliasOpen(false)} title={t("chat.aliasDialogTitle")}>
         <p className="text-xs text-zinc-500">

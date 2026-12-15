@@ -158,6 +158,12 @@ export interface MessageView {
   key: DeviceKeyEnvelope | null;
 }
 
+export interface CallTarget {
+  id: string;
+  name: string;
+  platform: DevicePlatform;
+}
+
 export interface ReadReceipt {
   userId: string;
   lastReadMessageId: string;

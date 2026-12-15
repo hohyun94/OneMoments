@@ -18,8 +18,6 @@ import { createVapidKeys, vapidAuthorization } from "../src/push/vapid.js";
 import {
   listActiveSubscriptions,
   removePushSubscription,
-  sendCallDismissedPushes,
-  sendIncomingCallPushes,
   sendMessagePushes,
   sendMissedCallPushes,
   sendNewDeviceLoginPushes,
@@ -439,10 +437,10 @@ describe("web push", () => {
     }
   });
 
-  it("wakes offline devices with an incoming call push but skips online ones", async () => {
+  it("skips online devices for the missed call push", async () => {
     const calleeClient = new TestClient(ctx.baseUrl);
     const registered = await calleeClient.register(
-      `ring${randomBytes(4).toString("hex")}`,
+      `missed${randomBytes(4).toString("hex")}`,
       createIdentity(),
     );
     expect(registered.status).toBe(201);
@@ -450,15 +448,12 @@ describe("web push", () => {
     const deviceId = registered.body.device.id as string;
     const keys = subscriptionKeys();
 
-    const requests: Array<{
-      headers: Record<string, string | string[] | undefined>;
-      body: Buffer;
-    }> = [];
+    let requests = 0;
     const server: Server = createServer((req, res) => {
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
       req.on("end", () => {
-        requests.push({ headers: req.headers, body: Buffer.concat(chunks) });
+        requests += 1;
         res.statusCode = 201;
         res.end();
       });
@@ -466,152 +461,32 @@ describe("web push", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : 0;
-    const endpoint = `http://127.0.0.1:${port}/push/ring`;
     await upsertPushSubscription(ctx.db, {
       userId,
       deviceId,
-      endpoint,
+      endpoint: `http://127.0.0.1:${port}/push/missed`,
       p256dh: keys.p256dh,
       auth: keys.auth,
     });
 
-    const conversationId = randomUUID();
-    const callId = randomUUID();
-
     try {
-      // 온라인(WS 연결) 기기로 표시되면 WS 초대로 이미 울리므로 푸시를 보내지 않는다.
-      await sendIncomingCallPushes(ctx.db, vapidTestConfig(), {
-        calleeUserId: userId,
-        conversationId,
-        callId,
-        media: "audio",
-        onlineDeviceIds: [deviceId],
-      });
-      expect(requests).toHaveLength(0);
-
-      // 오프라인 기기에는 high 우선순위·짧은 TTL 로 보낸다.
-      await sendIncomingCallPushes(ctx.db, vapidTestConfig(), {
-        calleeUserId: userId,
-        conversationId,
-        callId,
-        media: "video",
-      });
-      expect(requests).toHaveLength(1);
-      const first = requests[0];
-      expect(String(first?.headers.urgency)).toBe("high");
-      expect(String(first?.headers.ttl)).toBe("35");
-
-      const body = first?.body as Buffer;
-      const decrypted = decryptWebPushBody(body, keys);
-      const payload = JSON.parse(
-        decrypted.subarray(0, decrypted.length - 1).toString("utf8"),
-      ) as {
-        type: string;
-        kind: string;
-        body: string;
-        conversationId: string;
-        callId: string;
-        url: string;
-        tag: string;
-      };
-      expect(payload.type).toBe("call");
-      expect(payload.kind).toBe("incoming");
-      expect(payload.body).toBe("영상 통화가 걸려왔습니다.");
-      expect(payload.conversationId).toBe(conversationId);
-      expect(payload.callId).toBe(callId);
-      expect(payload.url).toBe(`/c/${conversationId}?call=${callId}`);
-      // 부재중 알림과 같은 tag 를 써서 같은 대화의 통화 알림이 겹치지 않게 한다.
-      expect(payload.tag).toBe(`onemoments-call-${conversationId}`);
-      const serialized = JSON.stringify(payload);
-      expect(serialized).not.toContain("sdp");
-      expect(serialized).not.toContain("caller");
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-  });
-
-  it("replaces the ringing notification when another device handles the call", async () => {
-    const calleeClient = new TestClient(ctx.baseUrl);
-    const registered = await calleeClient.register(
-      `handled${randomBytes(4).toString("hex")}`,
-      createIdentity(),
-    );
-    expect(registered.status).toBe(201);
-    const userId = registered.body.user.id as string;
-    const deviceId = registered.body.device.id as string;
-    const keys = subscriptionKeys();
-
-    const requests: Buffer[] = [];
-    const server: Server = createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (chunk: Buffer) => chunks.push(chunk));
-      req.on("end", () => {
-        requests.push(Buffer.concat(chunks));
-        res.statusCode = 201;
-        res.end();
-      });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    const port = typeof address === "object" && address ? address.port : 0;
-    const endpoint = `http://127.0.0.1:${port}/push/handled`;
-    await upsertPushSubscription(ctx.db, {
-      userId,
-      deviceId,
-      endpoint,
-      p256dh: keys.p256dh,
-      auth: keys.auth,
-    });
-
-    const conversationId = randomUUID();
-    const callId = randomUUID();
-
-    try {
-      // 온라인 기기는 WS 로 이미 처리 결과를 받으므로 푸시하지 않는다.
-      await sendCallDismissedPushes(ctx.db, vapidTestConfig(), {
-        calleeUserId: userId,
-        conversationId,
-        callId,
-        media: "audio",
-        reason: "answered",
-        onlineDeviceIds: [deviceId],
-      });
-      expect(requests).toHaveLength(0);
-
-      await sendCallDismissedPushes(ctx.db, vapidTestConfig(), {
-        calleeUserId: userId,
-        conversationId,
-        callId,
-        media: "audio",
-        reason: "answered",
-      });
-      expect(requests).toHaveLength(1);
-      const decrypted = decryptWebPushBody(requests[0] as Buffer, keys);
-      const payload = JSON.parse(
-        decrypted.subarray(0, decrypted.length - 1).toString("utf8"),
-      ) as { type: string; kind: string; body: string; tag: string };
-      expect(payload.type).toBe("call");
-      expect(payload.kind).toBe("ended");
-      expect(payload.body).toBe("다른 기기에서 통화를 받았습니다.");
-      // 수신 알림과 같은 tag 라 교체된다.
-      expect(payload.tag).toBe(`onemoments-call-${conversationId}`);
-
-      // 부재중 푸시도 온라인 기기는 제외한다.
+      // 온라인 기기는 WS 로 이미 취소·종료를 받았으므로 부재중 푸시에서 제외한다.
       await sendMissedCallPushes(ctx.db, vapidTestConfig(), {
         calleeUserId: userId,
-        conversationId,
-        callId,
+        conversationId: randomUUID(),
+        callId: randomUUID(),
         media: "audio",
         onlineDeviceIds: [deviceId],
       });
-      expect(requests).toHaveLength(1);
+      expect(requests).toBe(0);
+
       await sendMissedCallPushes(ctx.db, vapidTestConfig(), {
         calleeUserId: userId,
-        conversationId,
-        callId,
+        conversationId: randomUUID(),
+        callId: randomUUID(),
         media: "audio",
       });
-      expect(requests).toHaveLength(2);
+      expect(requests).toBe(1);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

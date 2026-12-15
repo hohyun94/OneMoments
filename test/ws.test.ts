@@ -535,7 +535,7 @@ describe("websocket realtime", () => {
     }
   });
 
-  it("rings the callee's devices but routes signaling to the answered device", async () => {
+  it("rings only the targeted online device and rejects offline targets", async () => {
     const alice = await registerAccount("alice");
     const bob = await registerAccount("bob");
     const conversationId = await createConversation(alice, bob);
@@ -565,30 +565,44 @@ describe("websocket realtime", () => {
       return { deviceId, socket };
     }
 
-    const desktopSocket = await openSocket(alice);
+    const aliceDesktop = await openSocket(alice);
     const aliceMobile = await addDeviceSocket(alice, "mobile");
-    const bobDesktopSocket = await openSocket(bob);
+    const bobDesktop = await openSocket(bob);
     const bobTablet = await addDeviceSocket(bob, "tablet");
 
     try {
+      // 상대(bob)의 **온라인** 기기 목록을 조회한다(내 기기는 제외).
+      const targets = await alice.client.request(
+        "GET",
+        `/api/call/targets?conversationId=${conversationId}`,
+      );
+      expect(targets.status).toBe(200);
+      expect(
+        (targets.body.targets as Array<{ id: string }>).map((target) => target.id).sort(),
+      ).toEqual([bob.deviceId, bobTablet.deviceId].sort());
+
       const callId = randomUUID();
-      // alice PC 에서 전화를 건다 → bob 의 모든 기기에 벨이 울리고, alice 모바일에는 울리지 않는다.
-      sendFrame(desktopSocket.socket, {
+      // bob 태블릿을 지정해 초대한다 → 그 기기에만 벨이 울린다.
+      sendFrame(aliceDesktop.socket, {
         type: "call.invite",
         conversationId,
         callId,
         media: "audio",
+        toDeviceId: bobTablet.deviceId,
       });
-      const desktopInvite = await bobDesktopSocket.frames.next(
+      const invite = await bobTablet.socket.frames.next(
         (frame) => frame.type === "call.invite",
       );
-      await bobTablet.socket.frames.next((frame) => frame.type === "call.invite");
-      expect(desktopInvite.fromUserId).toBe(alice.userId);
+      expect(invite.fromUserId).toBe(alice.userId);
+      // 같은 계정의 다른 기기(bob 데스크톱)와 발신자 기기(alice 모바일)는 울리지 않는다.
+      await expect(
+        bobDesktop.frames.next((frame) => frame.type === "call.invite", 300),
+      ).rejects.toThrow(/Timed out/);
       await expect(
         aliceMobile.socket.frames.next((frame) => frame.type === "call.invite", 300),
       ).rejects.toThrow(/Timed out/);
 
-      // bob 태블릿이 수락한다 → 발신 기기(PC)와 bob 의 다른 기기(데스크톱)가 알림을 받는다.
+      // 수락 → 발신 기기와 bob 의 다른 기기(벨을 안 울렸지만 상태 정지용)가 알림을 받는다.
       sendFrame(bobTablet.socket.socket, {
         type: "call.accept",
         conversationId,
@@ -596,14 +610,14 @@ describe("websocket realtime", () => {
         media: "audio",
         toDeviceId: alice.deviceId,
       });
-      await desktopSocket.frames.next((frame) => frame.type === "call.accepted");
-      await bobDesktopSocket.frames.next((frame) => frame.type === "call.accepted");
+      await aliceDesktop.frames.next((frame) => frame.type === "call.accepted");
+      await bobDesktop.frames.next((frame) => frame.type === "call.accepted");
       await expect(
         aliceMobile.socket.frames.next((frame) => frame.type === "call.accepted", 300),
       ).rejects.toThrow(/Timed out/);
 
-      // 수락 후 SDP/ICE 는 수락한 기기(태블릿)에만 간다(다른 기기로 퍼지지 않는다).
-      sendFrame(desktopSocket.socket, {
+      // 수락 후 SDP/ICE 는 수락한 기기(태블릿)에만 간다.
+      sendFrame(aliceDesktop.socket, {
         type: "call.signal",
         conversationId,
         callId,
@@ -612,19 +626,38 @@ describe("websocket realtime", () => {
       });
       await bobTablet.socket.frames.next((frame) => frame.type === "call.signal");
       await expect(
-        bobDesktopSocket.frames.next((frame) => frame.type === "call.signal", 300),
+        bobDesktop.frames.next((frame) => frame.type === "call.signal", 300),
       ).rejects.toThrow(/Timed out/);
       await expect(
         aliceMobile.socket.frames.next((frame) => frame.type === "call.signal", 300),
       ).rejects.toThrow(/Timed out/);
+
+      // 오프라인 기기를 지정하면 발신이 거부되고(오류 프레임) 아무도 울리지 않는다.
+      await closeSocket(bobTablet.socket.socket);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const offlineCallId = randomUUID();
+      sendFrame(aliceDesktop.socket, {
+        type: "call.invite",
+        conversationId,
+        callId: offlineCallId,
+        media: "audio",
+        toDeviceId: bobTablet.deviceId,
+      });
+      const error = await aliceDesktop.frames.next((frame) => frame.type === "error");
+      expect(error.code).toBe("CALL_TARGET_OFFLINE");
+      await expect(
+        bobDesktop.frames.next(
+          (frame) => frame.type === "call.invite" && frame.callId === offlineCallId,
+          300,
+        ),
+      ).rejects.toThrow(/Timed out/);
     } finally {
       await closeSocket(bobTablet.socket.socket);
-      await closeSocket(bobDesktopSocket.socket);
+      await closeSocket(bobDesktop.socket);
       await closeSocket(aliceMobile.socket.socket);
-      await closeSocket(desktopSocket.socket);
+      await closeSocket(aliceDesktop.socket);
     }
   });
-
 
   it("relays screen sharing state to the peer without echoing to the sender", async () => {
     const alice = await registerAccount("alice");

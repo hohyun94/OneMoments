@@ -75,6 +75,8 @@ interface CallContextValue {
     peerUserId: string;
     peerLabel: string;
     media?: "audio" | "video";
+    /** 벨을 울릴 상대 기기(온라인 세션). 지정하면 그 기기에만 벨이 울린다. */
+    targetDeviceId?: string;
   }) => Promise<void>;
   accept: () => Promise<void>;
   decline: () => void;
@@ -618,6 +620,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       peerUserId: string;
       peerLabel: string;
       media?: "audio" | "video";
+      targetDeviceId?: string;
     }) => {
       const current = sessionRef.current;
       if (current && current.phase !== "ended" && current.phase !== "idle") return;
@@ -629,7 +632,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           conversationId: input.conversationId,
           peerUserId: input.peerUserId,
           peerLabel: input.peerLabel,
-          peerDeviceId: null,
+          peerDeviceId: input.targetDeviceId ?? null,
           direction: "outgoing",
           phase: "ended",
           media,
@@ -651,7 +654,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         conversationId: input.conversationId,
         peerUserId: input.peerUserId,
         peerLabel: input.peerLabel,
-        peerDeviceId: null,
+        peerDeviceId: input.targetDeviceId ?? null,
         direction: "outgoing",
         phase: "outgoing",
         media,
@@ -683,6 +686,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         conversationId: input.conversationId,
         callId,
         media,
+        ...(input.targetDeviceId ? { toDeviceId: input.targetDeviceId } : {}),
       };
       sendFrame(inviteFrame);
       // 벨이 울리는 동안 같은 callId 로 초대를 반복한다.
@@ -951,6 +955,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // 서버 시그널링 처리
   useEffect(() => {
     const handle = (frame: ServerFrame) => {
+      // 대상 기기가 오프라인이면 서버가 초대를 거부한다.
+      if (frame.type === "error" && frame.code === "CALL_TARGET_OFFLINE") {
+        const active = sessionRef.current;
+        if (active && active.direction === "outgoing") {
+          finish(t("call.error.peerOffline"));
+        }
+        return;
+      }
       if (!frame.type.startsWith("call.")) return;
       const call = frame as CallServerFrame;
       // 내 다른 기기에서 시작한 시그널링은 무시한다(수신 벨이 울리지 않게).

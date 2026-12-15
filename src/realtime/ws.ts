@@ -16,10 +16,9 @@ import { isParticipant, requireDirectCallPeer } from "../services/conversations.
 import { finishCallLog, markCallAnswered, startCallLog } from "../services/calls.js";
 import { sendEncryptedMessage } from "../services/messageFlow.js";
 import {
-  sendCallDismissedPushes,
-  sendIncomingCallPushes,
   sendMissedCallPushes,
 } from "../services/push.js";
+import { defaultPresence, type PresenceRegistry } from "./presence.js";
 import {
   WS_PATH,
   type CallServerFrame,
@@ -150,6 +149,8 @@ export interface RealtimeOptions {
   db: Database;
   config: Config;
   bus: MessageBus;
+  /** 온라인 기기 조회 레지스트리(기본: 프로세스 공용). */
+  presence?: PresenceRegistry;
 }
 
 export interface RealtimeHandle {
@@ -193,29 +194,11 @@ function originAllowed(req: IncomingMessage, config: Config): boolean {
   }
 }
 
-/**
- * 통화 초대 푸시 스로틀(인스턴스 로컬).
- *
- * 발신자가 벨이 울리는 동안 5초마다 같은 callId 로 초대를 재전송하므로,
- * 푸시가 반복 발송되지 않도록 callId 별로 10초에 한 번만 보낸다.
- */
-const callPushSentAt = new Map<string, number>();
-function shouldSendCallPush(callId: string): boolean {
-  const now = Date.now();
-  const last = callPushSentAt.get(callId) ?? 0;
-  if (now - last < 10_000) return false;
-  callPushSentAt.set(callId, now);
-  if (callPushSentAt.size > 500) {
-    for (const [key, at] of callPushSentAt) {
-      if (now - at > 120_000) callPushSentAt.delete(key);
-    }
-  }
-  return true;
-}
-
 export function createRealtime(options: RealtimeOptions): RealtimeHandle {
   const { server, db, config, bus } = options;
+  const presence = options.presence ?? defaultPresence;
   const hub = new ChatHub();
+  presence.setHub(hub);
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: Math.ceil(config.maxCiphertextBytes * 2) + 64 * 1024,
@@ -536,6 +519,13 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
             conversationId: frame.conversationId,
             userId: connection.userId,
           });
+          // 대상 기기를 지정한 초대는 **그 기기가 온라인일 때만** 보낸다(온라인 세션이 없으면 발신 불가).
+          if (frame.type === "call.invite" && frame.toDeviceId) {
+            if (!presence.isDeviceOnline(peerUserId, frame.toDeviceId)) {
+              sendError(socket, "CALL_TARGET_OFFLINE", "The selected device is offline");
+              return;
+            }
+          }
           const base = {
             conversationId: frame.conversationId,
             callId: frame.callId,
@@ -589,49 +579,9 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
               calleeUserId: peerUserId,
               media: frame.media,
             }).catch(() => undefined);
-            // 온라인(WS 연결) 기기는 초대 프레임으로 즉시 벨이 울린다. **오프라인 기기만** 푸시로 깨운다.
-            // 벨 반복(재초대) 때 푸시가 중복되지 않도록 callId 별로 10초에 한 번만 보낸다.
-            if (shouldSendCallPush(frame.callId)) {
-              const onlineDeviceIds = [...hub.connectionsForUsers([peerUserId])].map(
-                (online) => online.deviceId,
-              );
-              void sendIncomingCallPushes(db, config, {
-                calleeUserId: peerUserId,
-                conversationId: frame.conversationId,
-                callId: frame.callId,
-                media: frame.media,
-                onlineDeviceIds,
-              }).catch(() => undefined);
-            }
           } else if (frame.type === "call.accept") {
             void markCallAnswered(db, { callId: frame.callId }).catch(() => undefined);
-            // 오프라인 기기의 "수신" 알림을 "다른 기기에서 받음"으로 교체한다(벨·진동 없음).
-            const onlineCalleeDevices = [...hub.connectionsForUsers([connection.userId])].map(
-              (online) => online.deviceId,
-            );
-            void sendCallDismissedPushes(db, config, {
-              calleeUserId: connection.userId,
-              conversationId: frame.conversationId,
-              callId: frame.callId,
-              media: frame.media,
-              reason: "answered",
-              onlineDeviceIds: onlineCalleeDevices,
-            }).catch(() => undefined);
           } else if (frame.type === "call.decline" || frame.type === "call.cancel" || frame.type === "call.end") {
-            if (frame.type === "call.decline") {
-              // 거절도 오프라인 기기의 수신 알림을 조용한 안내로 바꾼다.
-              const onlineCalleeDevices = [...hub.connectionsForUsers([connection.userId])].map(
-                (online) => online.deviceId,
-              );
-              void sendCallDismissedPushes(db, config, {
-                calleeUserId: connection.userId,
-                conversationId: frame.conversationId,
-                callId: frame.callId,
-                media: "audio",
-                reason: "declined",
-                onlineDeviceIds: onlineCalleeDevices,
-              }).catch(() => undefined);
-            }
             void finishCallLog(db, {
               callId: frame.callId,
               event:
@@ -688,6 +638,7 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
     clearInterval(heartbeat);
     unsubscribeBus();
     server.off("upgrade", upgradeHandler);
+    presence.clearHub(hub);
     hub.closeAll();
     await new Promise<void>((resolve) => wss.close(() => resolve()));
   }

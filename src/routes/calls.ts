@@ -1,9 +1,14 @@
 import { Router } from "express";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
-import { asyncHandler } from "../http/errors.js";
+import { devices } from "../db/schema.js";
+import { AppError, asyncHandler } from "../http/errors.js";
 import { getAuth, requireSession } from "../http/middleware.js";
+import { conversationIdParamsSchema } from "../http/validation.js";
+import { defaultPresence, type PresenceRegistry } from "../realtime/presence.js";
+import { requireParticipant } from "../services/conversations.js";
 import { buildIceServers } from "../services/turn.js";
 
 /**
@@ -13,9 +18,59 @@ import { buildIceServers } from "../services/turn.js";
  * 여기서는 클라이언트가 `RTCPeerConnection` 을 만들 때 쓸 ICE 서버와 정책만 내려준다.
  * TURN 자격증명은 사용자·만료시각에 묶인 단기 값이라 로그/캐시에 남겨도 재사용 기간이 짧다.
  */
-export function createCallsRouter(db: Database, config: Config): Router {
+export function createCallsRouter(
+  db: Database,
+  config: Config,
+  presence: PresenceRegistry = defaultPresence,
+): Router {
   const router = Router();
   const session = requireSession(db);
+
+  /**
+   * 통화 대상 기기 — 상대의 **온라인 세션** 목록.
+   *
+   * 발신자는 이 중 하나를 골라 그 기기에만 벨을 울린다(`call.invite.toDeviceId`).
+   * 온라인 기기가 없으면 통화를 걸 수 없다(오프라인 세션에만 벨을 울리지 않는다).
+   */
+  router.get(
+    "/targets",
+    session,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const { conversationId } = conversationIdParamsSchema.parse({
+        conversationId: req.query.conversationId,
+      });
+      const { conversation, peer } = await requireParticipant(db, {
+        conversationId,
+        userId: auth.userId,
+      });
+      if (conversation.kind !== "direct" || !peer) {
+        throw new AppError(400, "CALL_REQUIRES_DIRECT", "Calls require a direct conversation");
+      }
+      const onlineIds = config.calls.enabled ? presence.onlineDeviceIds(peer.id) : [];
+      if (onlineIds.length === 0 || peer.deletedAt !== null) {
+        res.json({ targets: [] });
+        return;
+      }
+      const rows = await db
+        .select({
+          id: devices.id,
+          name: devices.name,
+          platform: devices.platform,
+        })
+        .from(devices)
+        .where(
+          and(
+            eq(devices.userId, peer.id),
+            isNull(devices.revokedAt),
+            inArray(devices.id, onlineIds),
+          ),
+        )
+        .orderBy(devices.createdAt, devices.id);
+      res.setHeader("Cache-Control", "private, no-store");
+      res.json({ targets: rows });
+    }),
+  );
 
   router.get(
     "/config",

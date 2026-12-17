@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 import { ApiError } from "../lib/api.ts";
 import { BackupError } from "../lib/crypto/index.ts";
 import { GoogleButton } from "../components/GoogleButton.tsx";
-import { AndroidDownloadLink } from "../components/AndroidDownloadLink.tsx";
 import { LanguageToggle } from "../components/LanguageToggle.tsx";
 import { SignupRequestForm } from "../components/SignupRequestForm.tsx";
 import { Alert, Button, Card, Input, Label, PasswordInput, Spinner, cn } from "../components/ui.tsx";
@@ -335,7 +334,6 @@ export function AuthPage() {
         <p className="mt-5 text-center text-xs leading-relaxed text-zinc-500">
           {mode === "recover" ? t("auth.footer.recover") : t("auth.footer.default")}
         </p>
-        <AndroidDownloadLink />
       </div>
     </div>
   );

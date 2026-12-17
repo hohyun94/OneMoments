@@ -88,8 +88,7 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null || manager.getNotificationChannel(MESSAGE_CHANNEL_ID) != null) return;
         NotificationChannel channel =
-            new NotificationChannel(MESSAGE_CHANNEL_ID, "메시지", NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription("새 메시지 알림");
+            new NotificationChannel(MESSAGE_CHANNEL_ID, "일반", NotificationManager.IMPORTANCE_DEFAULT);
         manager.createNotificationChannel(channel);
     }
 
@@ -152,8 +151,7 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null || manager.getNotificationChannel(CALL_CHANNEL_ID) != null) return;
         NotificationChannel channel =
-            new NotificationChannel(CALL_CHANNEL_ID, "통화 수신", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("수신 통화 알림");
+            new NotificationChannel(CALL_CHANNEL_ID, "알림", NotificationManager.IMPORTANCE_HIGH);
         Uri ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
         AudioAttributes attributes =
             new AudioAttributes.Builder()

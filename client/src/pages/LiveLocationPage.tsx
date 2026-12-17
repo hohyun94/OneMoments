@@ -111,7 +111,8 @@ export function LiveLocationPage() {
     let cancelled = false;
     void startLocationWatch({
       background,
-      backgroundTitle: t("live.title"),
+      // 상태 표시줄 알림은 중립 문구로 둔다(백그라운드 동작을 드러내지 않는다).
+      backgroundTitle: "OneMoments",
       backgroundMessage: t("live.backgroundNotify"),
       onLocation: (next) => {
         latestRef.current = next;

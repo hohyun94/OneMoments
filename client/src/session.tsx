@@ -35,7 +35,7 @@ import {
 } from "./lib/idleTimeout.ts";
 import { currentPlatform } from "./lib/device.ts";
 import { fileToAvatarPayload } from "./lib/avatar.ts";
-import { disablePush } from "./lib/push.ts";
+import { ensurePushEnabled } from "./lib/push.ts";
 import { markDeviceRecovered } from "./lib/recovery.ts";
 import { clearSearchIndex } from "./lib/search.ts";
 import { clearAllDrafts } from "./lib/drafts.ts";
@@ -497,9 +497,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       response.idleTimeoutDisabled ?? response.device.idleTimeoutDisabled ?? false,
     );
     setDeviceAlias(response.device.nameCustom ? response.device.name : null);
-    // decoy 프로필에서는 실제 프로필의 브라우저 푸시 구독이 남지 않게 한다.
+    // 실제 프로필의 브라우저 푸시가 decoy 세션으로 새지 않도록, 알림을 끄지 않고
+    // 브라우저 구독을 현재(decoy) 계정으로 재등록한다(같은 endpoint 의 서버 행이 decoy 소유로 바뀐다).
     if (response.user.username.toLowerCase() !== normalized) {
-      await disablePush().catch(() => undefined);
+      await ensurePushEnabled().catch(() => undefined);
     }
 
     const stored: StoredIdentity = {
@@ -701,7 +702,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const serverLogout = api("/api/auth/logout", { method: "POST" }).catch(
       () => undefined,
     );
-    const pushOff = disablePush().catch(() => undefined);
+    // 알림은 사용자가 직접 "알림 끄기"를 누를 때만 끈다.
+    // 로그아웃은 서버의 구독 행만 정리하고(서버가 로그아웃 시 삭제) 브라우저 구독·권한은 유지하므로,
+    // 다시 로그인하면 자동으로 구독이 복구된다.
     setCsrfToken(null);
     setIdentity(null);
     setSession(null);
@@ -717,7 +720,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     clearAliases();
     await Promise.all([
       serverLogout,
-      pushOff,
       clearSearchIndex(),
       clearBookmarks(),
       clearOutbox(),

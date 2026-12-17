@@ -81,6 +81,8 @@ const envSchema = z.object({
   ),
   VAPID_SUBJECT: z.string().min(1).default("mailto:admin@example.com"),
   PUSH_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  // 사이드로드용 Android APK 와 latest.json 매니페스트를 두는 디렉터리(플레이스토어 배포를 쓰지 않는다).
+  ANDROID_APK_DIR: z.string().min(1).default("./data/android"),
   // 네이티브 FCM(Android). 서비스 계정 JSON 문자열이 있을 때만 활성화된다(키는 env 에만 둔다).
   FCM_SERVICE_ACCOUNT: z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -192,6 +194,8 @@ export interface Config {
   vapidPrivateKey: string | null;
   vapidSubject: string;
   pushTtlSeconds: number;
+  /** 사이드로드 APK 배포 디렉터리(APK + latest.json). */
+  androidApkDir: string;
   /** 네이티브 FCM 설정. null 이면 네이티브 푸시가 비활성화된다(토큰 등록만 받고 발송하지 않음). */
   fcm: FcmConfig | null;
   trustProxy: number;
@@ -416,6 +420,7 @@ export function loadConfig(env: Env = process.env): Config {
     vapidPrivateKey: value.VAPID_PRIVATE_KEY ?? null,
     vapidSubject: value.VAPID_SUBJECT,
     pushTtlSeconds: value.PUSH_TTL_SECONDS,
+    androidApkDir: value.ANDROID_APK_DIR,
     fcm: parseFcmConfig(
       value.FCM_SERVICE_ACCOUNT,
       value.FCM_TOKEN_URL,

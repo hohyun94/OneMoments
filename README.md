@@ -159,7 +159,7 @@ pnpm moments:cleanup   # 만료된 Moments·고아 이미지 정리(크론 권�
 - [오프라인 전송 큐](docs/38-offline-outbox.md) — 실패 메시지 로컬 보관, 순서 보존 재전송, 자동/수동 재시도
 - [좌측 목록 접기·상대 기기 이름](docs/39-sidebar-collapse-device-labels.md) — 로컬 접기 상태, 참여자 전용 기기 이름/플랫폼 메타데이터, 1:1 기기 라벨
 - [기기 간 이력 공유](docs/42-cross-device-history-share.md)
-- [안드로이드 래퍼·네이티브 푸시](docs/41-native-wrapper.md) — Capacitor, FCM 통화/부재중 알림, 백그라운드 위치 — 새 기기에서 과거 이력, 콘텐츠 키 재포장, 1:1 전체·한 번 보기/그룹 제외, 기본 꺼짐
+- [안드로이드 래퍼·네이티브 푸시](docs/41-native-wrapper.md) — Capacitor, FCM 통화/부재중 알림, 백그라운드 위치, 사이드로드 APK 배포(플레이스토어 미사용) — 새 기기에서 과거 이력, 콘텐츠 키 재포장, 1:1 전체·한 번 보기/그룹 제외, 기본 꺼짐
 - [Moments](docs/25-moments.md) — 24시간 선택 공개 스토리, 암호화 이미지, 조회
 - [프로필·연락처](docs/26-contacts-profile.md) — 상태 메시지, 즐겨찾기, 1:1 차단/해제와 한계
 - [가입 정책(초대 코드)](docs/34-signup-invites.md) — SIGNUP_MODE, 발급·폐기·소모 규칙, Google 가입 차단

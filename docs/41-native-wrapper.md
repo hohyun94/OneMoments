@@ -42,14 +42,15 @@ Android 11+ 는 "앱 사용 중" 위치와 "항상 허용" 을 **분리해서** 
 "항상 허용" 을 고르지 않으면 OS 설정에서 직접 바꿔야 한다. 화면의 **앱 설정 열기**
 버튼이 `BackgroundGeolocation.openSettings()` 로 그 경로를 연다.
 
-### Google Play 정책
+### 백그라운드 위치 정책 메모
 
-백그라운드 위치는 **민감 권한**이다. 제출 시 다음이 필요하다.
+이 앱은 **플레이스토어에 배포하지 않고 APK 를 직접(사이드로드) 배포**한다(아래 "배포 — 사이드로드 APK" 절).
+따라서 Play Console 심사·선언은 필요 없지만, 정책을 따르는 고지 방식은 그대로 유지한다.
 
 - 앱 내 **명확한 고지**(prominent disclosure): 무엇을, 왜, 언제 수집하는지 + 명시적 동의.
   현재 고지 문구는 `/live` 화면의 토글 설명과 알림 문구(`live.background*` 키)에 있다.
-- Play Console 의 "백그라운드 위치 액세스" 선언 + 데모 영상.
 - 위치 권한이 없어도 **다른 기능은 모두 동작**해야 한다(현재 그렇다).
+- (참고) Play 에 제출하게 되면 "백그라운드 위치 액세스" 선언 + 데모 영상이 추가로 필요하다.
 
 ## 통화(마이크·카메라) 권한
 
@@ -167,6 +168,65 @@ pnpm patch @capacitor-community/background-geolocation@1.3.2
 pnpm patch-commit <출력된 임시 경로>
 npx cap sync android      # capacitor.settings.gradle 의 .pnpm 경로 재생성
 ```
+
+## 배포 — 사이드로드 APK (플레이스토어 미사용)
+
+플레이스토어에 등록할 수 없는 환경을 전제로, **APK 를 서버가 직접 호스팅**하고 앱이 새 버전을 스스로 확인한다.
+
+- **FCM 은 플레이스토어가 필요 없다.** Google Play 서비스가 있는 기기에 APK 를 직접 설치해도
+  `google-services.json` 의 패키지 이름이 맞으면 FCM 토큰 발급·수신이 그대로 동작한다.
+  (SHA-1 지문은 Google 로그인 같은 OAuth 기능에만 필요하다.)
+- **서명 키**: 같은 키로 서명해야 기존 앱 위에 덮어쓰기(업데이트)가 된다. 한 번 만든 키를 계속 쓴다.
+
+```bash
+keytool -genkeypair -v -keystore android/keystore/onemoments-release.jks \
+  -alias onemoments -keyalg RSA -keysize 2048 -validity 10000
+cp android/keystore.properties.example android/keystore.properties   # storePassword/keyPassword 채운다
+```
+
+`android/keystore.properties` 와 `android/keystore/` 는 gitignore 대상이다(커밋 금지).
+키 파일이 없으면 릴리스 빌드는 **디버그 키**로 서명된다(설치는 되지만 그 PC 의 디버그 키로만 업데이트 가능).
+
+- **버전**: `android/version.properties` 의 `versionCode`(정수, 배포마다 +1) · `versionName` 을
+  `android/app/build.gradle` 이 읽는다. `ANDROID_VERSION_CODE`/`ANDROID_VERSION_NAME` env 로 덮어쓸 수도 있다.
+- **빌드**:
+
+```bash
+pnpm native:release      # Windows: gradlew.bat assembleRelease
+# macOS/Linux: pnpm native:sync && cd android && ./gradlew assembleRelease
+```
+
+산출물: `android/app/build/outputs/apk/release/app-release.apk`
+
+- **게시**: APK 를 서버의 배포 디렉터리(`ANDROID_APK_DIR`, Coolify 는 볼륨 `android-apk:/app/data/android`)에 복사하고
+  `latest.json`(버전·크기·SHA-256·게시시각)을 갱신한다. 이전 APK 는 정리된다.
+
+```bash
+pnpm apk:publish android/app/build/outputs/apk/release/app-release.apk --notes "통화 알림 개선"
+# = node scripts/android-apk-publish.mjs <apk> [--dir <dir>] [--version-code N] [--version-name X] [--notes "..."]
+```
+
+- **서버 엔드포인트(공개, 로그인 불필요)**:
+
+| 경로 | 내용 |
+|---|---|
+| `GET /api/android/latest` | `{ latest: { versionCode, versionName, sizeBytes, sha256, publishedAt?, notes?, url } }` 또는 `{ latest: null }` |
+| `GET /api/android/latest.apk` | APK 스트리밍(`application/vnd.android.package-archive`, `Content-Disposition: attachment`, `X-Android-SHA256`) |
+
+  매니페스트의 `file` 은 배포 디렉터리 안의 단일 `.apk` 이름만 허용한다(경로 탈출·임의 파일 노출 차단).
+
+- **앱 내 업데이트 확인**: 네이티브 앱이 시작·포그라운드 복귀 시(10분 스로틀) `NativePush.getAppVersion()` 의
+  `versionCode` 와 `/api/android/latest` 를 비교해, 더 새로우면 하단에 **다운로드 배너**(`AndroidUpdateBanner`)를 띄운다.
+  "다운로드" 는 `NativePush.openExternalUrl` 로 시스템 브라우저에서 APK 를 받고, OS 설치 화면에서 업데이트한다
+  (브라우저에 "출처를 알 수 없는 앱 설치" 허용이 필요할 수 있다).
+- **웹에서 설치**: 기기 관리 → **Android 앱** 카드(`AndroidAppDownloadCard`)의 **APK 다운로드**.
+- 앱 버전/외부 열기 플러그인 메서드는 `NativePushPlugin` 에 있다(`getAppVersion`, `openExternalUrl`).
+| `scripts/android-apk-publish.mjs` | APK 복사 + SHA-256 + `latest.json` 갱신, 이전 APK 정리 |
+| `src/services/androidApp.ts` · `src/routes/androidApp.ts` | 매니페스트 검증(경로 탈출 차단)과 공개 배포 엔드포인트 |
+| `client/src/lib/appUpdate.ts` · `components/AndroidUpdateBanner.tsx` · `components/AndroidAppDownloadCard.tsx` | 네이티브 업데이트 배너(다운로드) · 기기 관리의 Android 앱 카드 |
+| `android/app/build.gradle` · `android/version.properties` · `android/keystore.properties.example` | 버전 주입·릴리스 서명(키 없으면 디버그 서명) |
+
+- **Obtainium/Firebase App Distribution** 같은 배포 도구도 같은 APK 를 쓸 수 있지만, 기본 경로는 위 자체 호스팅이다.
 
 ## 네이티브 푸시(FCM) — 백그라운드/잠금에서 통화 수신
 

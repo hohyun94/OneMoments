@@ -39,6 +39,8 @@
     "native:sync": "pnpm build:client && cap sync android",
     "native:open": "cap open android",
     "native:apk": "pnpm native:sync && cd android && gradlew.bat assembleDebug",
+    "native:release": "pnpm native:sync && cd android && gradlew.bat assembleRelease",
+    "apk:publish": "node scripts/android-apk-publish.mjs",
     "bench:crypto": "tsx scripts/crypto-bench.ts",
     "verify": "pnpm check && pnpm build",
     "verify:full": "pnpm check:test && pnpm test && pnpm test:client && pnpm verify",

@@ -1,0 +1,121 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createTestContext, type TestContext } from "./support/context.js";
+
+let ctx: TestContext;
+let apkDir: string;
+
+beforeAll(async () => {
+  apkDir = await mkdtemp(path.join(tmpdir(), "onemoments-android-"));
+  ctx = await createTestContext({ androidApkDir: apkDir });
+});
+
+afterAll(async () => {
+  await ctx.close();
+  await rm(apkDir, { recursive: true, force: true });
+});
+
+beforeEach(async () => {
+  for (const entry of await readdir(apkDir)) {
+    await rm(path.join(apkDir, entry), { force: true });
+  }
+});
+
+async function writeManifest(manifest: unknown): Promise<void> {
+  await writeFile(path.join(apkDir, "latest.json"), JSON.stringify(manifest));
+}
+
+describe("android sideload release", () => {
+  it("reports no release before anything is published", async () => {
+    const latest = await fetch(`${ctx.baseUrl}/api/android/latest`);
+    expect(latest.status).toBe(200);
+    expect(await latest.json()).toEqual({ latest: null });
+
+    const download = await fetch(`${ctx.baseUrl}/api/android/latest.apk`);
+    expect(download.status).toBe(404);
+    const body = (await download.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("ANDROID_RELEASE_NOT_FOUND");
+  });
+
+  it("serves the published APK with checksum headers", async () => {
+    const bytes = Buffer.from("fake-apk-binary-payload", "utf8");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const file = "onemoments-1.1-2.apk";
+    await writeFile(path.join(apkDir, file), bytes);
+    await writeManifest({
+      versionCode: 2,
+      versionName: "1.1",
+      file,
+      sha256,
+      publishedAt: "2026-12-04T00:00:00.000Z",
+      notes: "통화 알림 안정화",
+    });
+
+    const latest = await fetch(`${ctx.baseUrl}/api/android/latest`);
+    expect(latest.status).toBe(200);
+    expect(latest.headers.get("cache-control")).toBe("no-store");
+    expect(await latest.json()).toEqual({
+      latest: {
+        versionCode: 2,
+        versionName: "1.1",
+        sizeBytes: bytes.length,
+        sha256,
+        publishedAt: "2026-12-04T00:00:00.000Z",
+        notes: "통화 알림 안정화",
+        url: "/api/android/latest.apk",
+      },
+    });
+
+    const download = await fetch(`${ctx.baseUrl}/api/android/latest.apk`);
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-type")).toBe("application/vnd.android.package-archive");
+    expect(download.headers.get("content-disposition")).toBe(`attachment; filename="${file}"`);
+    expect(download.headers.get("x-android-sha256")).toBe(sha256);
+    expect(download.headers.get("content-length")).toBe(String(bytes.length));
+    expect(download.headers.get("x-content-type-options")).toBe("nosniff");
+    const received = Buffer.from(await download.arrayBuffer());
+    expect(received.equals(bytes)).toBe(true);
+    // 서버가 실제로 내보낸 바이트가 매니페스트의 해시와 일치한다.
+    expect(createHash("sha256").update(received).digest("hex")).toBe(sha256);
+  });
+
+  it("ignores manifests that point outside the release directory", async () => {
+    const outside = path.join(path.dirname(apkDir), `outside-${Date.now()}.apk`);
+    await writeFile(outside, "secret-not-an-apk");
+    try {
+      await writeManifest({
+        versionCode: 3,
+        versionName: "1.2",
+        file: `../${path.basename(outside)}`,
+        sha256: "a".repeat(64),
+      });
+      const latest = await fetch(`${ctx.baseUrl}/api/android/latest`);
+      expect(await latest.json()).toEqual({ latest: null });
+      const download = await fetch(`${ctx.baseUrl}/api/android/latest.apk`);
+      expect(download.status).toBe(404);
+    } finally {
+      await rm(outside, { force: true });
+    }
+  });
+
+  it("treats a missing APK or an invalid manifest as unpublished", async () => {
+    await writeManifest({
+      versionCode: 2,
+      versionName: "1.1",
+      file: "onemoments-1.1-2.apk",
+      sha256: "b".repeat(64),
+    });
+    const missingApk = await fetch(`${ctx.baseUrl}/api/android/latest`);
+    expect(await missingApk.json()).toEqual({ latest: null });
+
+    await writeFile(path.join(apkDir, "onemoments-1.1-2.apk"), "x");
+    await writeManifest({ versionCode: 0, versionName: "", file: "x.apk", sha256: "short" });
+    const invalid = await fetch(`${ctx.baseUrl}/api/android/latest`);
+    expect(await invalid.json()).toEqual({ latest: null });
+  });
+});

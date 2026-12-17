@@ -44,5 +44,7 @@ android/app/src/main/assets/capacitor.plugins.json
 android/capacitor.settings.gradle
 android/app/capacitor.build.gradle
 android/app/google-services.json
+android/keystore.properties
+android/keystore/
 *.jks
 *.keystore

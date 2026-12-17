@@ -50,9 +50,12 @@ services:
       CALL_TURN_TTL_SECONDS: ${CALL_TURN_TTL_SECONDS:-600}
       CALL_RING_TIMEOUT_SECONDS: ${CALL_RING_TIMEOUT_SECONDS:-30}
       PUSH_TTL_SECONDS: ${PUSH_TTL_SECONDS:-3600}
+      # 사이드로드 Android APK 배포 디렉터리(APK + latest.json). 플레이스토어를 쓰지 않는다.
+      ANDROID_APK_DIR: /app/data/android
     # 첨부 암호문은 DB 밖에 있으므로 반드시 영속 볼륨을 붙인다.
     volumes:
       - attachments:/app/data/attachments
+      - android-apk:/app/data/android
     # Coolify 도메인을 이 서비스의 8080 포트에 연결한다.
     ports:
       - "8080"
@@ -129,4 +132,5 @@ volumes:
   postgres-data:
   redis-data:
   attachments:
+  android-apk:
   # postgres-backups:

@@ -1,9 +1,13 @@
 package com.onemoments.app;
 
 import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.pm.PackageInfoCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -13,11 +17,13 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 /**
- * FCM 토큰을 JS 로 노출하는 Capacitor 플러그인.
+ * FCM 토큰과 앱 버전/외부 링크 열기를 JS 로 노출하는 Capacitor 플러그인.
  *
  * - google-services.json 이 없는 빌드에서는 Firebase 초기화가 실패하므로 예외를 그대로 reject 한다.
  *   JS 는 실패를 조용히 무시하고 웹 푸시/온라인 통화만 사용한다.
  * - 알림 권한(Android 13+)은 requestNotificationsPermission 으로 사용자 제스처 안에서 요청한다.
+ * - 앱 버전은 사이드로드 APK 업데이트 확인(`GET /api/android/latest`)에 쓰고,
+ *   openExternalUrl 은 APK 다운로드 링크를 시스템 브라우저로 연다.
  */
 @CapacitorPlugin(name = "NativePush")
 public class NativePushPlugin extends Plugin {
@@ -53,5 +59,45 @@ public class NativePushPlugin extends Plugin {
             );
         }
         call.resolve();
+    }
+
+    /** 설치된 앱의 versionCode/versionName(BuildConfig 없이 PackageManager 로 읽는다). */
+    @PluginMethod
+    public void getAppVersion(PluginCall call) {
+        try {
+            PackageInfo info = getContext()
+                .getPackageManager()
+                .getPackageInfo(getContext().getPackageName(), 0);
+            JSObject result = new JSObject();
+            result.put("versionCode", PackageInfoCompat.getLongVersionCode(info));
+            result.put("versionName", info.versionName == null ? "" : info.versionName);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("App version unavailable", error);
+        }
+    }
+
+    /** 외부 브라우저로 http(s) URL 을 연다(APK 다운로드 링크용). */
+    @PluginMethod
+    public void openExternalUrl(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || url.isEmpty()) {
+            call.reject("url is required");
+            return;
+        }
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme();
+        if (!"https".equals(scheme) && !"http".equals(scheme)) {
+            call.reject("Only http(s) URLs are allowed");
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Unable to open URL", error);
+        }
     }
 }

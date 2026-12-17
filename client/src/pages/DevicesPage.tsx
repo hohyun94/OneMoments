@@ -14,6 +14,7 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
+import { AndroidAppDownloadCard } from "../components/AndroidAppDownloadCard.tsx";
 import {
   Alert,
   Button,
@@ -634,6 +635,8 @@ export function DevicesPage() {
             {t("devices.iosNote")}
           </p>
         </Card>
+
+        <AndroidAppDownloadCard />
 
         <Card className="p-5">
           <div className="flex items-start justify-between gap-3">

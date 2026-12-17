@@ -31,6 +31,8 @@ export interface TestContextOptions {
   signupMode?: "open" | "invite" | "closed";
   /** 지정하면 Web Push 가 활성화된다(라우트에서 보내는 푸시까지 검증할 때). */
   webPush?: { publicKey: string; privateKey: string; subject?: string };
+  /** 사이드로드 APK 배포 디렉터리(기본 `.test-artifacts/android`). */
+  androidApkDir?: string;
   /** 지정하면 네이티브 FCM 이 활성화된다(서비스 계정 + 로컬 스텁 URL). */
   fcm?: {
     serviceAccount: { projectId: string; clientEmail: string; privateKey: string };
@@ -90,6 +92,7 @@ export async function createTestContext(
     METRICS_TOKEN: "test-metrics-token-0123456789",
     ADMIN_USERNAMES: (options.adminUsernames ?? []).join(","),
     SIGNUP_MODE: options.signupMode ?? "open",
+    ANDROID_APK_DIR: options.androidApkDir ?? ".test-artifacts/android",
     ...(options.webPush
       ? {
           VAPID_PUBLIC_KEY: options.webPush.publicKey,

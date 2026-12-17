@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./App.tsx";
+import { AndroidUpdateBanner } from "./components/AndroidUpdateBanner.tsx";
 import { UpdatePrompt } from "./components/UpdatePrompt.tsx";
 import "./index.css";
 import { I18nProvider } from "./i18n.tsx";
@@ -51,6 +52,8 @@ createRoot(container).render(
             <App />
             {/* 새 배포 감지 시 하단 새로고침 배너(라우터 밖에 두어 모든 화면에서 보인다). */}
             <UpdatePrompt />
+            {/* 사이드로드 Android 앱의 새 APK 가 있으면 다운로드 배너(네이티브에서만 동작). */}
+            <AndroidUpdateBanner />
           </SessionProvider>
         </BrowserRouter>
       </I18nProvider>

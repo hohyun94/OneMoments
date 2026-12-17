@@ -5,6 +5,7 @@ import { Outlet } from "react-router-dom";
 import { CallProvider } from "../calls.tsx";
 import { api } from "../lib/api.ts";
 import { registerNativePush } from "../lib/nativePush.ts";
+import { initAutoPush } from "../lib/push.ts";
 import { RealtimeProvider } from "../realtime.tsx";
 import { useSession } from "../session.tsx";
 import type { ConversationSummary } from "../types.ts";
@@ -38,6 +39,13 @@ export function RealtimeLayout() {
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [enabled]);
+
+  // 웹 알림은 "기본 켜짐": 권한이 있으면 즉시 구독을 복구하고, 없으면 첫 제스처에서 한 번 묻는다.
+  // (사용자가 직접 "알림 끄기"를 누른 브라우저·차단된 브라우저·네이티브 앱에서는 동작하지 않는다.)
+  useEffect(() => {
+    if (!enabled) return;
+    return initAutoPush();
   }, [enabled]);
 
   return (

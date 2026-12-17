@@ -131,7 +131,8 @@ export function DevicesPage() {
     setPushMessage(null);
     try {
       if (pushState === "subscribed") {
-        await disablePush();
+        // 사용자가 직접 끈 것이므로 자동 켜짐이 되돌리지 않게 표시한다.
+        await disablePush({ optOut: true });
         setPushState("unsubscribed");
         setPushMessage(t("devices.pushOff"));
       } else {

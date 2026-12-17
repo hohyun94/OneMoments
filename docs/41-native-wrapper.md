@@ -219,11 +219,17 @@ pnpm apk:publish android/app/build/outputs/apk/release/app-release.apk --notes "
   `versionCode` 와 `/api/android/latest` 를 비교해, 더 새로우면 하단에 **다운로드 배너**(`AndroidUpdateBanner`)를 띄운다.
   "다운로드" 는 `NativePush.openExternalUrl` 로 시스템 브라우저에서 APK 를 받고, OS 설치 화면에서 업데이트한다
   (브라우저에 "출처를 알 수 없는 앱 설치" 허용이 필요할 수 있다).
-- **웹에서 설치**: 기기 관리 → **Android 앱** 카드(`AndroidAppDownloadCard`)의 **APK 다운로드**.
+- **설치 경로(사이트 안에서 다운로드)**:
+  1. **로그인 전 화면** 하단 `Android 앱 다운로드 (vX)` 링크(`AndroidDownloadLink`) — 새 폰에서 사이트를 처음 열었을 때
+  2. 로그인 후 **기기 관리 → Android 앱** 카드(`AndroidAppDownloadCard`)의 **APK 다운로드**
+  3. 이미 설치한 앱은 **업데이트 배너**(아래 업데이트 확인)
+- **설치 절차(안드로이드)**: 사이트(HTTPS) 접속 → 다운로드 → 브라우저의 "출처를 알 수 없는 앱 설치" 허용 → 내려받은 APK 열기 → 설치.
+  Play Protect 가 "알 수 없는 앱" 경고를 띄우면 "무시하고 설치". 앱을 열면 사이트가 로드되고 로그인하면 FCM 토큰이 등록된다.
+  업데이트는 **같은 서명 키**로 서명돼야 기존 앱 위에 덮어쓸 수 있다.
 - 앱 버전/외부 열기 플러그인 메서드는 `NativePushPlugin` 에 있다(`getAppVersion`, `openExternalUrl`).
 | `scripts/android-apk-publish.mjs` | APK 복사 + SHA-256 + `latest.json` 갱신, 이전 APK 정리 |
 | `src/services/androidApp.ts` · `src/routes/androidApp.ts` | 매니페스트 검증(경로 탈출 차단)과 공개 배포 엔드포인트 |
-| `client/src/lib/appUpdate.ts` · `components/AndroidUpdateBanner.tsx` · `components/AndroidAppDownloadCard.tsx` | 네이티브 업데이트 배너(다운로드) · 기기 관리의 Android 앱 카드 |
+| `client/src/lib/appUpdate.ts` · `components/AndroidUpdateBanner.tsx` · `components/AndroidAppDownloadCard.tsx` · `components/AndroidDownloadLink.tsx` | 네이티브 업데이트 배너 · 기기 관리의 Android 앱 카드 · 로그인 화면 공개 다운로드 링크 |
 | `android/app/build.gradle` · `android/version.properties` · `android/keystore.properties.example` | 버전 주입·릴리스 서명(키 없으면 디버그 서명) |
 
 - **Obtainium/Firebase App Distribution** 같은 배포 도구도 같은 APK 를 쓸 수 있지만, 기본 경로는 위 자체 호스팅이다.

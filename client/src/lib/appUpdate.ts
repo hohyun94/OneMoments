@@ -19,6 +19,14 @@ interface CapacitorGlobal {
   Plugins?: Record<string, unknown>;
 }
 
+/** Capacitor 네이티브 셸(설치된 Android 앱)인지. 웹 전용 UI(APK 다운로드 등)를 숨길 때 쓴다. */
+export function isNativeAppShell(): boolean {
+  if (typeof window === "undefined") return false;
+  const capacitor = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+    .Capacitor;
+  return Boolean(capacitor?.isNativePlatform?.());
+}
+
 function nativeAppBridge(): NativeAppBridge | null {
   if (typeof window === "undefined") return null;
   const capacitor = (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;

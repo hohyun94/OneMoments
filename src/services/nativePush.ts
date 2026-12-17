@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
@@ -251,6 +251,78 @@ export async function sendCallStateFcm(
       media: input.media,
     }),
     60,
+  );
+}
+
+export interface MessageFcmInput {
+  conversationId: string;
+  messageId: string;
+  /** 대화 참여자 사용자 ID(발신자 포함). */
+  participantUserIds: string[];
+  /** 알림을 음소거한 참여자(제외). */
+  mutedUserIds?: string[];
+  /** 발신 기기 — 그 기기에는 보내지 않는다. */
+  senderDeviceId: string;
+  /** WS 로 연결된(앱을 보고 있는) 기기 — 앱 안에서 WS 로 표시되므로 제외한다. */
+  onlineDeviceIds?: string[];
+}
+
+/** 새 메시지 알림 데이터. 내용·발신자·파일 정보 없이 대화 ID·메시지 ID·일반 문구만 담는다. */
+export function messageData(input: {
+  conversationId: string;
+  messageId: string;
+}): Record<string, string> {
+  return {
+    type: "message",
+    title: "OneMoments",
+    body: "새 메시지가 도착했습니다.",
+    conversationId: input.conversationId,
+    messageId: input.messageId,
+    tag: `onemoments-message-${input.conversationId}`,
+  };
+}
+
+/**
+ * 새 메시지 FCM — 음소거하지 않은 참여자의 **활성 네이티브 기기 중 오프라인(WS 미연결)** 기기로 보낸다.
+ *
+ * - 발신 기기와 이미 앱을 보고 있는(온라인) 기기는 제외한다(앱 안에서는 WS 로 바로 표시된다).
+ * - Web Push(`sendMessagePushes`)와 같은 원칙으로 내용·발신자·파일 정보는 담지 않는다.
+ */
+export async function sendMessageFcm(
+  db: Database,
+  config: Config,
+  input: MessageFcmInput,
+): Promise<void> {
+  if (!config.fcm) return;
+  const muted = new Set(input.mutedUserIds ?? []);
+  const userIds = input.participantUserIds.filter((userId) => !muted.has(userId));
+  if (userIds.length === 0) return;
+
+  const tokens = await db
+    .select({
+      id: nativePushTokens.id,
+      userId: nativePushTokens.userId,
+      deviceId: nativePushTokens.deviceId,
+      platform: nativePushTokens.platform,
+      token: nativePushTokens.token,
+      createdAt: nativePushTokens.createdAt,
+      lastSuccessAt: nativePushTokens.lastSuccessAt,
+      failureCount: nativePushTokens.failureCount,
+    })
+    .from(nativePushTokens)
+    .innerJoin(devices, eq(devices.id, nativePushTokens.deviceId))
+    .where(and(inArray(nativePushTokens.userId, userIds), isNull(devices.revokedAt)));
+
+  const excluded = new Set([input.senderDeviceId, ...(input.onlineDeviceIds ?? [])]);
+  const targets = tokens.filter((row) => !excluded.has(row.deviceId));
+  if (targets.length === 0) return;
+
+  await deliverNativePushes(
+    db,
+    config,
+    targets,
+    messageData({ conversationId: input.conversationId, messageId: input.messageId }),
+    config.pushTtlSeconds,
   );
 }
 

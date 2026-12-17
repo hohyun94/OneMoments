@@ -63,7 +63,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!--
-      FCM 통화 알림.
+      FCM 알림(통화·새 메시지)을 로컬 알림으로 바꾼다.
       - POST_NOTIFICATIONS: Android 13+ 알림 표시(런타임 요청).
       - USE_FULL_SCREEN_INTENT: 잠금 화면에서 수신 통화 화면을 띄운다(Android 14+ 는 통화/알람 앱만 허용,
         Play Console 에 사유 제출 필요. 미허용이어도 heads-up 알림으로 대체된다).

@@ -5,6 +5,18 @@
 `40-live-location.md` 의 실시간 위치 공유는 웹에서 **화면이 켜져 있는 동안만** 갱신된다.
 이 문서는 같은 기능을 화면이 꺼져 있어도 이어가기 위한 **안드로이드 래퍼**를 설명한다.
 
+## 설치된 앱이 웹보다 추가로 지원하는 것
+
+| 기능 | 웹/PWA | 설치된 Android 앱 |
+|---|---|---|
+| 실시간 위치 공유 | 화면이 켜져 있는 동안만 | **포그라운드 서비스로 화면 꺼짐·백그라운드에서도 계속**(`ACCESS_BACKGROUND_LOCATION`, 상시 알림) |
+| 통화 수신(벨) | 탭이 열려 있거나, 알림을 켠 브라우저가 Web Push 로 깨어남 | 포그라운드 WS + **백그라운드/잠금에서 FCM 데이터 푸시**(높은 중요도, 전체 화면 인텐트 → 잠금 화면 수신 화면) → 탭하면 인앱 수락 화면 |
+| 새 메시지 알림 | Web Push(알림을 켠 브라우저) | **FCM**(앱 미실행·백그라운드에서도 표시. 앱을 보고 있으면 WS 로 바로 표시하고 FCM 은 보내지 않음) |
+| 통화 미디어(WebRTC) | 브라우저 | 동일(WebView `getUserMedia`, `RECORD_AUDIO`·`CAMERA` 권한) |
+| 종단간 암호화·데이터 저장 | 동일 | 동일(서버는 내용을 보지 못함) |
+
+알림 권한(`POST_NOTIFICATIONS`, Android 13+)은 앱 시작/복귀 시 자동으로 요청한다. 위치·카메라·마이크 권한은 해당 기능을 처음 쓸 때 요청한다.
+
 ## 왜 번들이 아니라 원격 오리진인가
 
 이 앱은 세션 쿠키·CSRF 토큰·WebSocket 을 모두 **same-origin** 전제로 쓴다.
@@ -254,6 +266,7 @@ pnpm apk:publish android/app/build/outputs/apk/release/app-release.apk --notes "
 | 통화 대상 | `GET /api/call/targets` 는 상대의 **온라인(WS)** 기기 + **FCM 토큰이 있는 기기** + **Web Push 구독이 있는 기기**를 반환(`online`, `nativePush`, `webPush` 표시). 발신자가 하나를 고른다 |
 | 오프라인 대상 초대 | 서버가 대상 기기 토큰으로 **data 메시지**(`type:"call", kind:"incoming", conversationId, callId, media`, 우선순위 HIGH, TTL=링+5초) 발송(10초 스로틀) |
 | 알림 | `OneMomentsMessagingService` 가 채널 `onemoments_call`(높은 중요도·벨소리·진동)로 로컬 알림 + **full-screen intent**. 탭하면 `/c/<id>?call=<callId>` 로 이동 |
+| 새 메시지 알림 | 응답을 막지 않는 data 메시지(`type:"message", conversationId, messageId`, TTL=1시간)를 **오프라인(WS 미연결) 네이티브 기기** 토큰에 발송. 발신 기기·온라인 기기·음소거 참여자는 제외. 앱은 채널 `onemoments_messages` 로 알림(같은 대화는 같은 `tag` 로 교체) → 탭하면 `/c/<id>` |
 | 수락 | 앱이 열리며 WS 재연결 → 발신자의 **5초 재초대**가 WS 로 도착 → 인앱 수신 화면에서 수락 → WebRTC 연결 |
 | 부재중/종료 | 대상이 오프라인이면 `kind:"missed"`(부재중) / `kind:"ended"`(다른 기기 수락·거절, 알림 제거) FCM |
 | 정리 | 로그아웃(`/api/auth/logout`)·`DELETE /api/push/native`·기기 폐기·계정 삭제 시 토큰 삭제. `UNREGISTERED` 응답이면 서버가 자동 삭제 |
@@ -263,12 +276,12 @@ pnpm apk:publish android/app/build/outputs/apk/release/app-release.apk --notes "
 | 위치 | 역할 |
 |---|---|
 | `src/push/fcm.ts` | 서비스 계정 RS256 JWT → OAuth2 토큰 캐시 → HTTP v1 `messages:send`(data 전용, high, TTL) |
-| `src/services/nativePush.ts` | 토큰 저장/조회/정리, 수신·부재중·종료 data 메시지, 발송 실패/해지 처리 |
+| `src/services/nativePush.ts` | 토큰 저장/조회/정리, 수신·부재중·종료·새 메시지 data 메시지, 발송 실패/해지 처리 |
 | `src/routes/push.ts` | `POST/DELETE /api/push/native` |
 | `src/routes/calls.ts` | `/api/call/targets` 에 `online`·`nativePush`·`webPush` 포함 |
 | `src/realtime/ws.ts` | 오프라인 대상 초대 시 FCM·Web Push 발송, 수락/거절/종료 시 상태 FCM·Web Push |
 | `android/.../NativePushPlugin.java` | FCM 토큰 조회, `POST_NOTIFICATIONS` 런타임 요청 |
-| `android/.../OneMomentsMessagingService.java` | data 메시지 → 로컬 통화/부재중 알림, `ended` 시 알림 제거 |
+| `android/.../OneMomentsMessagingService.java` | data 메시지 → 로컬 통화/부재중/메시지 알림, `ended` 시 알림 제거 |
 | `android/.../MainActivity.java` | 알림 탭 딥링크(`/c/<id>?call=<callId>`) 로드 |
 | `client/src/lib/nativePush.ts` | Capacitor 플러그인 호출 + 서버 등록(`RealtimeLayout` 에서 실행) |
 

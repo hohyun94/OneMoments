@@ -22,7 +22,9 @@ import {
 } from "./conversations.js";
 import { isBlockedBetween } from "./contacts.js";
 import { createMessage } from "./messages.js";
+import { sendMessageFcm } from "./nativePush.js";
 import { sendMessagePushes } from "./push.js";
+import { defaultPresence } from "../realtime/presence.js";
 
 export interface SendEncryptedMessageInput {
   conversationId: string;
@@ -169,13 +171,7 @@ export async function sendEncryptedMessage(
 
   if (result.created && result.message.kind === "text") {
     const mutedUserIds = await listMutedParticipantUserIds(db, input.conversationId);
-    // 알림은 응답을 막지 않는다. 실패해도 메시지 전달에는 영향을 주지 않는다.
-    void sendMessagePushes(db, config, {
-      message: result.message,
-      participantUserIds,
-      mutedUserIds,
-      senderDeviceId: input.senderDeviceId,
-    }).catch((error: unknown) => {
+    const logPushFailure = (error: unknown) => {
       console.error(
         JSON.stringify({
           level: "warn",
@@ -183,7 +179,26 @@ export async function sendEncryptedMessage(
           message: error instanceof Error ? error.message : String(error),
         }),
       );
-    });
+    };
+    // 알림은 응답을 막지 않는다. 실패해도 메시지 전달에는 영향을 주지 않는다.
+    // 웹(브라우저)은 Web Push, 네이티브(Android)는 FCM — 둘 다 내용·발신자 없이 대화 ID 만 보낸다.
+    void sendMessagePushes(db, config, {
+      message: result.message,
+      participantUserIds,
+      mutedUserIds,
+      senderDeviceId: input.senderDeviceId,
+    }).catch(logPushFailure);
+    void sendMessageFcm(db, config, {
+      conversationId: result.message.conversationId,
+      messageId: result.message.id,
+      participantUserIds,
+      mutedUserIds,
+      senderDeviceId: input.senderDeviceId,
+      // 앱을 보고 있는(WS 연결) 기기는 WS 로 바로 표시되므로 FCM 알림에서 제외한다.
+      onlineDeviceIds: participantUserIds.flatMap((userId) =>
+        defaultPresence.onlineDeviceIds(userId),
+      ),
+    }).catch(logPushFailure);
   }
 
   return {

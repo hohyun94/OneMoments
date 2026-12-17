@@ -16,7 +16,7 @@ import {
   sendFcmMessage,
 } from "../src/push/fcm.js";
 import { createTestContext, resetDatabase, type TestContext } from "./support/context.js";
-import { createIdentity } from "./support/crypto.js";
+import { createIdentity, encryptMessage } from "./support/crypto.js";
 import { TestClient } from "./support/http.js";
 import { closeSocket, connectAndCollect, sendFrame } from "./support/ws.js";
 
@@ -110,6 +110,40 @@ async function createConversation(initiator: Account, peer: Account): Promise<st
   });
   expect(response.status).toBe(201);
   return response.body.conversation.id;
+}
+
+/** 발신자 클라이언트로 암호문 메시지를 보낸다(서버 FCM 메시지 알림 검증용). */
+async function sendTextMessage(
+  sender: Account,
+  conversationId: string,
+  clientMessageId: string,
+  plaintext: string,
+): Promise<void> {
+  const devicesResponse = await sender.client.request(
+    "GET",
+    `/api/conversations/${conversationId}/devices`,
+  );
+  expect(devicesResponse.status).toBe(200);
+  const devices = devicesResponse.body.devices as Array<{
+    id: string;
+    identityPublicKey: string;
+  }>;
+  const payload = encryptMessage({
+    conversationId,
+    clientMessageId,
+    plaintext,
+    sender: sender.identity,
+    recipients: devices.map((device) => ({
+      deviceId: device.id,
+      identityPublicKey: device.identityPublicKey,
+    })),
+  });
+  const sent = await sender.client.request(
+    "POST",
+    `/api/conversations/${conversationId}/messages`,
+    { body: payload },
+  );
+  expect(sent.status).toBe(201);
 }
 
 beforeAll(async () => {
@@ -471,6 +505,65 @@ describe("fcm push", () => {
       await waitFor(() => webPushRequests.length === 2);
     } finally {
       await closeSocket(aliceSocket.socket);
+    }
+  });
+
+  it("notifies offline native devices about a new message, but not the sender or online devices", async () => {
+    const alice = await registerAccount("alice");
+    const bob = await registerAccount("bob");
+    const conversationId = await createConversation(alice, bob);
+
+    const bobToken = "bob-native-message-token-1";
+    const aliceToken = "alice-native-message-token-1";
+    expect(
+      (
+        await bob.client.request("POST", "/api/push/native", {
+          body: { token: bobToken, platform: "android" },
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await alice.client.request("POST", "/api/push/native", {
+          body: { token: aliceToken, platform: "android" },
+        })
+      ).status,
+    ).toBe(201);
+
+    await sendTextMessage(alice, conversationId, "msg-native-1", "안녕, 비밀 메시지");
+    await waitFor(() =>
+      fcmRequests.some((entry) => entry.body.message.data.type === "message"),
+    );
+    const messagePush = fcmRequests.find(
+      (entry) => entry.body.message.data.type === "message",
+    );
+    // 수신자(bob)의 네이티브 기기로만 간다 — 발신자(alice) 기기에는 보내지 않는다.
+    expect(messagePush?.body.message.token).toBe(bobToken);
+    expect(messagePush?.body.message.data).toMatchObject({
+      type: "message",
+      conversationId,
+      title: "OneMoments",
+      body: "새 메시지가 도착했습니다.",
+      tag: `onemoments-message-${conversationId}`,
+    });
+    expect(messagePush?.body.message.android).toEqual({ priority: "HIGH", ttl: "3600s" });
+    const serialized = JSON.stringify(messagePush?.body.message.data);
+    expect(serialized).not.toContain("비밀 메시지");
+    expect(serialized).not.toContain(alice.username);
+    expect(
+      fcmRequests.filter((entry) => entry.body.message.token === aliceToken),
+    ).toHaveLength(0);
+
+    // bob 이 앱(WS)을 보고 있으면(온라인) 앱 안에서 바로 표시되므로 FCM 을 보내지 않는다.
+    const beforeCount = fcmRequests.length;
+    const bobSocket = await connectAndCollect(ctx.wsUrl, bob.client.cookieHeader());
+    await bobSocket.frames.next((frame) => frame.type === "ready");
+    try {
+      await sendTextMessage(alice, conversationId, "msg-native-2", "두 번째 메시지");
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(fcmRequests).toHaveLength(beforeCount);
+    } finally {
+      await closeSocket(bobSocket.socket);
     }
   });
 });

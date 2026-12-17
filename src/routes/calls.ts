@@ -10,6 +10,7 @@ import { conversationIdParamsSchema } from "../http/validation.js";
 import { defaultPresence, type PresenceRegistry } from "../realtime/presence.js";
 import { requireParticipant } from "../services/conversations.js";
 import { nativeTokenDeviceIdsForUser } from "../services/nativePush.js";
+import { webPushDeviceIdsForUser } from "../services/push.js";
 import { buildIceServers } from "../services/turn.js";
 
 /**
@@ -28,11 +29,13 @@ export function createCallsRouter(
   const session = requireSession(db);
 
   /**
-   * 통화 대상 기기 — 상대의 **온라인 세션** + **네이티브 푸시(FCM) 토큰이 있는 세션**.
+   * 통화 대상 기기 — 상대의 **온라인 세션** + **네이티브 푸시(FCM) 토큰** + **Web Push 구독**이 있는 세션.
    *
    * 발신자는 이 중 하나를 골라 그 기기에만 벨을 울린다(`call.invite.toDeviceId`).
-   * 온라인 기기는 WS 로 즉시 벨이 울리고, 오프라인이지만 FCM 토큰이 있으면 푸시로 깨운다.
-   * 둘 다 아니면 통화를 걸 수 없다.
+   * - 온라인: WS 로 즉시 벨
+   * - 오프라인 네이티브: FCM data 푸시로 깨움
+   * - 오프라인 브라우저(로그인 + 알림 켜짐): Web Push 알림으로 깨움
+   * 셋 다 아니면 통화를 걸 수 없다.
    */
   router.get(
     "/targets",
@@ -56,7 +59,8 @@ export function createCallsRouter(
       }
       const onlineIds = new Set(presence.onlineDeviceIds(peer.id));
       const nativeIds = new Set(await nativeTokenDeviceIdsForUser(db, peer.id));
-      const reachableIds = [...new Set([...onlineIds, ...nativeIds])];
+      const webPushIds = new Set(await webPushDeviceIdsForUser(db, peer.id));
+      const reachableIds = [...new Set([...onlineIds, ...nativeIds, ...webPushIds])];
       if (reachableIds.length === 0) {
         res.json({ targets: [] });
         return;
@@ -81,6 +85,7 @@ export function createCallsRouter(
           ...row,
           online: onlineIds.has(row.id),
           nativePush: nativeIds.has(row.id),
+          webPush: webPushIds.has(row.id),
         })),
       });
     }),

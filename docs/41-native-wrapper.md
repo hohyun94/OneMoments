@@ -185,7 +185,7 @@ npx cap sync android      # capacitor.settings.gradle 의 .pnpm 경로 재생성
 | 단계 | 내용 |
 |---|---|
 | 토큰 등록 | 앱이 시작/포그라운드 복귀 시 `NativePush.getToken()` → `POST /api/push/native {token, platform:"android"}` (세션+CSRF). 5분 스로틀 |
-| 통화 대상 | `GET /api/call/targets` 는 상대의 **온라인(WS)** 기기 + **FCM 토큰이 있는 기기**를 반환(`online`, `nativePush` 표시). 발신자가 하나를 고른다 |
+| 통화 대상 | `GET /api/call/targets` 는 상대의 **온라인(WS)** 기기 + **FCM 토큰이 있는 기기** + **Web Push 구독이 있는 기기**를 반환(`online`, `nativePush`, `webPush` 표시). 발신자가 하나를 고른다 |
 | 오프라인 대상 초대 | 서버가 대상 기기 토큰으로 **data 메시지**(`type:"call", kind:"incoming", conversationId, callId, media`, 우선순위 HIGH, TTL=링+5초) 발송(10초 스로틀) |
 | 알림 | `OneMomentsMessagingService` 가 채널 `onemoments_call`(높은 중요도·벨소리·진동)로 로컬 알림 + **full-screen intent**. 탭하면 `/c/<id>?call=<callId>` 로 이동 |
 | 수락 | 앱이 열리며 WS 재연결 → 발신자의 **5초 재초대**가 WS 로 도착 → 인앱 수신 화면에서 수락 → WebRTC 연결 |
@@ -199,8 +199,8 @@ npx cap sync android      # capacitor.settings.gradle 의 .pnpm 경로 재생성
 | `src/push/fcm.ts` | 서비스 계정 RS256 JWT → OAuth2 토큰 캐시 → HTTP v1 `messages:send`(data 전용, high, TTL) |
 | `src/services/nativePush.ts` | 토큰 저장/조회/정리, 수신·부재중·종료 data 메시지, 발송 실패/해지 처리 |
 | `src/routes/push.ts` | `POST/DELETE /api/push/native` |
-| `src/routes/calls.ts` | `/api/call/targets` 에 `online`·`nativePush` 포함 |
-| `src/realtime/ws.ts` | 오프라인 대상 초대 시 FCM 발송, 수락/거절/종료 시 상태 FCM |
+| `src/routes/calls.ts` | `/api/call/targets` 에 `online`·`nativePush`·`webPush` 포함 |
+| `src/realtime/ws.ts` | 오프라인 대상 초대 시 FCM·Web Push 발송, 수락/거절/종료 시 상태 FCM·Web Push |
 | `android/.../NativePushPlugin.java` | FCM 토큰 조회, `POST_NOTIFICATIONS` 런타임 요청 |
 | `android/.../OneMomentsMessagingService.java` | data 메시지 → 로컬 통화/부재중 알림, `ended` 시 알림 제거 |
 | `android/.../MainActivity.java` | 알림 탭 딥링크(`/c/<id>?call=<callId>`) 로드 |

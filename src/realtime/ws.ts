@@ -25,7 +25,12 @@ import {
   sendCallStateFcm,
   sendIncomingCallFcm,
 } from "../services/nativePush.js";
-import { sendMissedCallPushes } from "../services/push.js";
+import {
+  hasWebPushSubscription,
+  sendCallDismissedWebPushes,
+  sendIncomingCallWebPushes,
+  sendMissedCallPushes,
+} from "../services/push.js";
 import { defaultPresence, type PresenceRegistry } from "./presence.js";
 import {
   WS_PATH,
@@ -545,15 +550,20 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
             conversationId: frame.conversationId,
             userId: connection.userId,
           });
-          // 대상 기기를 지정한 초대는 **온라인** 이거나 **네이티브 푸시(FCM) 토큰이 있는** 기기에만 보낸다.
-          // 둘 다 아니면(오프라인 + 푸시 불가) 발신 자체를 거부한다.
+          // 대상 기기를 지정한 초대는 **온라인** 이거나 **푸시(FCM/Web Push)로 깨울 수 있는** 기기에만 보낸다.
+          // 셋 다 아니면(오프라인 + 푸시 불가) 발신 자체를 거부한다.
           let inviteTargetOffline = false;
           if (frame.type === "call.invite" && frame.toDeviceId) {
             if (!presence.isDeviceOnline(peerUserId, frame.toDeviceId)) {
-              const reachable = await hasNativePushToken(db, {
-                userId: peerUserId,
-                deviceId: frame.toDeviceId,
-              });
+              const reachable =
+                (await hasNativePushToken(db, {
+                  userId: peerUserId,
+                  deviceId: frame.toDeviceId,
+                })) ||
+                (await hasWebPushSubscription(db, {
+                  userId: peerUserId,
+                  deviceId: frame.toDeviceId,
+                }));
               if (!reachable) {
                 sendError(socket, "CALL_TARGET_OFFLINE", "The selected device is offline");
                 return;
@@ -615,19 +625,23 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
               media: frame.media,
               calleeDeviceId: frame.toDeviceId ?? null,
             }).catch(() => undefined);
-            // 오프라인 대상 기기는 FCM 으로 깨워 수신 알림을 띄운다(10초 스로틀).
+            // 오프라인 대상 기기는 푸시로 깨워 수신 알림을 띄운다(네이티브 FCM + 브라우저 Web Push, 10초 스로틀).
             if (
               frame.toDeviceId &&
               inviteTargetOffline &&
               shouldSendNativeCallPush(frame.callId)
             ) {
-              void sendIncomingCallFcm(db, config, {
+              const target = {
                 calleeUserId: peerUserId,
                 deviceId: frame.toDeviceId,
                 conversationId: frame.conversationId,
                 callId: frame.callId,
                 media: frame.media,
-              }).catch(() => undefined);
+              };
+              void Promise.allSettled([
+                sendIncomingCallFcm(db, config, target),
+                sendIncomingCallWebPushes(db, config, target),
+              ]);
             }
           } else if (frame.type === "call.accept") {
             void markCallAnswered(db, { callId: frame.callId }).catch(() => undefined);
@@ -636,15 +650,25 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
               .then((target) => {
                 if (!target?.calleeDeviceId) return;
                 if (presence.isDeviceOnline(target.calleeUserId, target.calleeDeviceId)) return;
-                return sendCallStateFcm(db, config, {
-                  userId: target.calleeUserId,
-                  deviceId: target.calleeDeviceId,
-                  kind: "ended",
-                  reason: "answered",
-                  conversationId: frame.conversationId,
-                  callId: frame.callId,
-                  media: target.media,
-                });
+                return Promise.allSettled([
+                  sendCallStateFcm(db, config, {
+                    userId: target.calleeUserId,
+                    deviceId: target.calleeDeviceId,
+                    kind: "ended",
+                    reason: "answered",
+                    conversationId: frame.conversationId,
+                    callId: frame.callId,
+                    media: target.media,
+                  }),
+                  sendCallDismissedWebPushes(db, config, {
+                    calleeUserId: target.calleeUserId,
+                    deviceId: target.calleeDeviceId,
+                    conversationId: frame.conversationId,
+                    callId: frame.callId,
+                    media: target.media,
+                    reason: "answered",
+                  }),
+                ]).then(() => undefined);
               })
               .catch(() => undefined);
           } else if (frame.type === "call.decline" || frame.type === "call.cancel" || frame.type === "call.end") {
@@ -693,6 +717,20 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
                       media: finished.media,
                     }),
                   );
+                  // 브라우저(Web Push)로 깨운 대상: 부재중은 위 sendMissedCallPushes 가 같은 tag 로 교체하고,
+                  // 거절·종료는 수신 알림을 조용히 교체한다.
+                  if (finished.status !== "missed") {
+                    tasks.push(
+                      sendCallDismissedWebPushes(db, config, {
+                        calleeUserId: finished.calleeUserId,
+                        deviceId: finished.calleeDeviceId,
+                        conversationId: frame.conversationId,
+                        callId: frame.callId,
+                        media: finished.media,
+                        reason: "ended",
+                      }),
+                    );
+                  }
                 }
                 return Promise.all(tasks).then(() => undefined);
               })

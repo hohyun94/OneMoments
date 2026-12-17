@@ -28,7 +28,7 @@ import {
 } from "./lib/call.ts";
 import { useRealtime } from "./realtime.tsx";
 import { startRingtone, stopVibration, vibrateIncomingCall } from "./lib/callRing.ts";
-import { closeCallNotification } from "./lib/push.ts";
+import { closeCallNotification, showIncomingCallNotification } from "./lib/push.ts";
 import type {
   CallConfig,
   CallServerFrame,
@@ -979,8 +979,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
           declineInternal(call.callId, call.conversationId, "busy", call.fromDeviceId);
           return;
         }
-        // 앱이 살아 있으면 인앱 벨소리로 알리므로 푸시 알림은 닫는다.
-        void closeCallNotification(call.conversationId);
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          // 탭이 뒤에 있으면(WS 는 살아 있어도 화면이 안 보임) 시스템 알림으로도 알린다.
+          void showIncomingCallNotification({
+            conversationId: call.conversationId,
+            callId: call.callId,
+            media: call.media,
+          });
+        } else {
+          // 탭을 보고 있으면 인앱 벨소리로 충분하므로 이전 알림을 닫는다.
+          void closeCallNotification(call.conversationId);
+        }
         clearTimers();
         // 발신자가 사라진 경우(크래시·네트워크 끊김)에도 무한히 울리지 않도록 로컬 타임아웃을 둔다.
         const ringLimitMs = ((configRef.current?.ringTimeoutSeconds ?? 30) + 10) * 1000;

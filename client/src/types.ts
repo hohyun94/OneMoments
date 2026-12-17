@@ -166,6 +166,8 @@ export interface CallTarget {
   online: boolean;
   /** 네이티브 앱 FCM 토큰이 등록된 세션 — 백그라운드/잠금에서도 푸시로 벨. */
   nativePush: boolean;
+  /** 브라우저 Web Push 구독이 있는 세션 — 탭이 뒤에 있어도 알림으로 벨. */
+  webPush: boolean;
 }
 
 export interface ReadReceipt {

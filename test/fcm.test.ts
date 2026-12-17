@@ -1,4 +1,10 @@
-import { createVerify, generateKeyPairSync, randomUUID } from "node:crypto";
+import {
+  createECDH,
+  createVerify,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+} from "node:crypto";
 import { createServer, type Server } from "node:http";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -38,9 +44,35 @@ let server: Server;
 let tokenRequests: string[] = [];
 let fcmRequests: FcmRequest[] = [];
 let oauthCount = 0;
+let pushPort = 0;
+let webPushRequests: Array<{ urgency: string; ttl: string }> = [];
 let serviceAccount: { projectId: string; clientEmail: string; privateKey: string };
 let publicKeyPem: string;
 let fcmConfig: FcmConfig;
+
+/** VAPID 서명 키(테스트용 P-256). web push 통화 경로 검증에 필요하다. */
+function vapidKeys(): { publicKey: string; privateKey: string } {
+  const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicJwk = pair.publicKey.export({ format: "jwk" }) as { x?: string; y?: string };
+  const privateJwk = pair.privateKey.export({ format: "jwk" }) as { d?: string };
+  return {
+    publicKey: Buffer.concat([
+      Buffer.from([0x04]),
+      Buffer.from(publicJwk.x ?? "", "base64url"),
+      Buffer.from(publicJwk.y ?? "", "base64url"),
+    ]).toString("base64url"),
+    privateKey: privateJwk.d ?? "",
+  };
+}
+
+/** 브라우저 구독에 해당하는 키 쌍(p256dh 65바이트 비압축 점 + auth 16바이트). */
+function subscriptionKeys(): { p256dh: string; auth: string } {
+  const ecdh = createECDH("prime256v1");
+  return {
+    p256dh: ecdh.generateKeys().toString("base64url"),
+    auth: randomBytes(16).toString("base64url"),
+  };
+}
 
 async function readBody(req: import("node:http").IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -120,18 +152,28 @@ beforeAll(async () => {
         res.end(JSON.stringify({ name: "projects/onemoments-test/messages/1" }));
         return;
       }
+      if (req.method === "POST" && url.pathname === "/push/web") {
+        webPushRequests.push({
+          urgency: String(req.headers.urgency ?? ""),
+          ttl: String(req.headers.ttl ?? ""),
+        });
+        res.writeHead(201);
+        res.end();
+        return;
+      }
       res.writeHead(404).end();
     })();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
+  pushPort = port;
   fcmConfig = {
     serviceAccount,
     tokenUrl: `http://127.0.0.1:${port}/token`,
     apiBaseUrl: `http://127.0.0.1:${port}`,
   };
-  ctx = await createTestContext({ fcm: fcmConfig });
+  ctx = await createTestContext({ fcm: fcmConfig, webPush: vapidKeys() });
 });
 
 afterAll(async () => {
@@ -145,6 +187,7 @@ beforeEach(async () => {
   tokenRequests = [];
   fcmRequests = [];
   oauthCount = 0;
+  webPushRequests = [];
 });
 
 describe("fcm push", () => {
@@ -261,6 +304,7 @@ describe("fcm push", () => {
         platform: "unknown",
         online: false,
         nativePush: true,
+        webPush: false,
       },
     ]);
 
@@ -375,6 +419,56 @@ describe("fcm push", () => {
           entry.body.message.data.kind === "missed",
       );
       expect(missed?.body.message.data.body).toBe("부재중 영상 통화가 있습니다.");
+    } finally {
+      await closeSocket(aliceSocket.socket);
+    }
+  });
+
+  it("reaches an offline browser device via web push when it is the selected target", async () => {
+    const alice = await registerAccount("alice");
+    const bob = await registerAccount("bob");
+    const conversationId = await createConversation(alice, bob);
+    const keys = subscriptionKeys();
+    const subscription = await bob.client.request("POST", "/api/push/subscriptions", {
+      body: { endpoint: `http://127.0.0.1:${pushPort}/push/web`, keys },
+    });
+    expect(subscription.status).toBe(201);
+
+    // 로그인된 브라우저(Web Push 구독)는 오프라인이어도 통화 대상으로 노출된다.
+    const targets = await alice.client.request(
+      "GET",
+      `/api/call/targets?conversationId=${conversationId}`,
+    );
+    expect(targets.status).toBe(200);
+    const target = (
+      targets.body.targets as Array<{
+        id: string;
+        online: boolean;
+        nativePush: boolean;
+        webPush: boolean;
+      }>
+    ).find((entry) => entry.id === bob.deviceId);
+    expect(target).toMatchObject({ online: false, nativePush: false, webPush: true });
+
+    const aliceSocket = await connectAndCollect(ctx.wsUrl, alice.client.cookieHeader());
+    await aliceSocket.frames.next((frame) => frame.type === "ready");
+    try {
+      const callId = randomUUID();
+      sendFrame(aliceSocket.socket, {
+        type: "call.invite",
+        conversationId,
+        callId,
+        media: "audio",
+        toDeviceId: bob.deviceId,
+      });
+      await waitFor(() => webPushRequests.length === 1);
+      expect(webPushRequests[0]).toEqual({ urgency: "high", ttl: "35" });
+      // 네이티브 토큰이 없으므로 FCM 은 보내지 않는다.
+      expect(fcmRequests).toHaveLength(0);
+
+      // 취소하면 같은 tag 의 부재중 알림이 오프라인 구독으로 이어서 발송된다.
+      sendFrame(aliceSocket.socket, { type: "call.cancel", conversationId, callId });
+      await waitFor(() => webPushRequests.length === 2);
     } finally {
       await closeSocket(aliceSocket.socket);
     }

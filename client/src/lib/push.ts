@@ -48,6 +48,41 @@ export async function closeCallNotification(conversationId: string): Promise<voi
   }
 }
 
+/**
+ * 탭이 보이지 않을 때(백그라운드) WS 로 온 수신 초대를 **시스템 알림**으로도 띄운다.
+ * 알림 권한이 없으면 아무 일도 하지 않는다(인앱 벨소리·진동은 계속 동작).
+ */
+export async function showIncomingCallNotification(input: {
+  conversationId: string;
+  callId: string;
+  media: "audio" | "video";
+}): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) return;
+    const label = input.media === "video" ? "영상" : "음성";
+    await registration.showNotification("OneMoments", {
+      body: `${label} 통화가 걸려왔습니다.`,
+      icon: "/icon.svg",
+      badge: "/icon.svg",
+      tag: `onemoments-call-${input.conversationId}`,
+      requireInteraction: true,
+      silent: false,
+      vibrate: [600, 400, 600, 400, 600],
+      renotify: true,
+      data: {
+        conversationId: input.conversationId,
+        callId: input.callId,
+        url: `/c/${input.conversationId}?call=${input.callId}`,
+      },
+    } as NotificationOptions);
+  } catch {
+    // 알림 표시는 best-effort 다.
+  }
+}
+
 export async function enablePush(): Promise<void> {
   if (!pushSupported()) {
     throw new Error("이 브라우저는 푸시 알림을 지원하지 않습니다.");

@@ -2210,7 +2210,9 @@ export function ChatView({
                 <span className="ml-auto shrink-0 text-[11px] text-zinc-500">
                   {target.online
                     ? t("call.targetOnline")
-                    : t("call.targetPush")} · {platformLabel(target.platform)}
+                    : target.nativePush
+                      ? t("call.targetPush")
+                      : t("call.targetWebPush")} · {platformLabel(target.platform)}
                 </span>
               </Button>
             </li>

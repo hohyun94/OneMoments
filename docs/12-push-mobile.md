@@ -58,22 +58,30 @@ pnpm push:keys
 - 같은 대화의 알림은 `tag`로 교체된다.
 - TTL 기본 3600초. 푸시 서비스가 404/410을 주면 구독을 삭제하고, 그 외 실패는 `failure_count`만 증가시킨다.
 
-### 통화 알림 payload (부재중)
+### 통화 알림 payload (수신·부재중·종료)
 
 ```json
 {
   "type": "call",
+  "kind": "incoming",
   "title": "OneMoments",
-  "body": "부재중 음성 통화가 있습니다.",
+  "body": "음성 통화가 걸려왔습니다.",
   "conversationId": "...",
   "callId": "...",
   "media": "audio",
+  "url": "/c/<conversationId>?call=<callId>",
   "tag": "onemoments-call-<conversationId>"
 }
 ```
 
-- 통화는 **상대의 온라인 세션에만** 벨을 울리므로(발신자가 기기를 지정) **수신(벨) 푸시는 보내지 않는다** — 온라인 세션으로 WS 초대가 즉시 간다.
-- **부재중 푸시**: 응답 전 종료된 통화만 **오프라인 기기** 구독으로 보낸다(온라인 기기는 WS 취소로 이미 처리).
+| `kind` | 언제 | 알림 동작 |
+|---|---|---|
+| `incoming` | 발신자가 고른 **오프라인 브라우저 기기**에 벨 — `urgency: high`, TTL=링 타임아웃+5초, 10초 스로틀 | `requireInteraction` + 진동, 클릭 시 `/c/<id>?call=<callId>` 로 이동 → WS 재연결 후 5초 재초대 |
+| `missed` | 응답 전 종료(취소·타임아웃) — **오프라인 기기** 구독 전체 | 같은 `tag` 로 "부재중 …" 알림으로 교체 |
+| `ended` | 거절 · 다른 기기에서 수락 · 종료 — **대상 기기** 구독 | 같은 `tag` 로 조용히 교체("통화가 종료되었습니다." / "다른 기기에서 통화를 받았습니다.") |
+
+- 벨은 **발신자가 고른 기기에만** 간다: 온라인이면 WS 즉시, 오프라인 네이티브면 FCM, 오프라인 브라우저(로그인 + 알림 켜짐 = Web Push 구독 있음)면 이 Web Push.
+- 같은 브라우저 탭이 살아 있지만 **화면이 뒤에 있으면**(`document.hidden`) 서버 푸시 없이도 페이지가 서비스 워커로 같은 `tag` 의 시스템 알림을 직접 띄운다.
 - 통화 푸시에도 대화 ID·callId·미디어·일반 문구만 담는다(발신자·SDP·내용 없음).
 - **네이티브 앱(Android)** 은 Web Push 대신 **FCM data 메시지**로 통화/부재중 알림을 받는다(`docs/41-native-wrapper.md` 의 "네이티브 푸시(FCM)" 절).
 

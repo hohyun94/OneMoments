@@ -18,6 +18,8 @@ import { createVapidKeys, vapidAuthorization } from "../src/push/vapid.js";
 import {
   listActiveSubscriptions,
   removePushSubscription,
+  sendCallDismissedWebPushes,
+  sendIncomingCallWebPushes,
   sendMessagePushes,
   sendMissedCallPushes,
   sendNewDeviceLoginPushes,
@@ -487,6 +489,107 @@ describe("web push", () => {
         media: "audio",
       });
       expect(requests).toBe(1);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("sends incoming/ended call web pushes to the targeted device only", async () => {
+    const calleeClient = new TestClient(ctx.baseUrl);
+    const registered = await calleeClient.register(
+      `webcall${randomBytes(4).toString("hex")}`,
+      createIdentity(),
+    );
+    expect(registered.status).toBe(201);
+    const userId = registered.body.user.id as string;
+    const deviceId = registered.body.device.id as string;
+    const keys = subscriptionKeys();
+
+    const requests: Array<{
+      headers: Record<string, string | string[] | undefined>;
+      body: Buffer;
+    }> = [];
+    const server: Server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        requests.push({ headers: req.headers, body: Buffer.concat(chunks) });
+        res.statusCode = 201;
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    await upsertPushSubscription(ctx.db, {
+      userId,
+      deviceId,
+      endpoint: `http://127.0.0.1:${port}/push/webrring`,
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+    });
+
+    const conversationId = randomUUID();
+    const callId = randomUUID();
+    try {
+      // 다른 기기를 지정하면 아무것도 보내지 않는다(대상 기기 한정).
+      await sendIncomingCallWebPushes(ctx.db, vapidTestConfig(), {
+        calleeUserId: userId,
+        deviceId: randomUUID(),
+        conversationId,
+        callId,
+        media: "audio",
+      });
+      expect(requests).toHaveLength(0);
+
+      await sendIncomingCallWebPushes(ctx.db, vapidTestConfig(), {
+        calleeUserId: userId,
+        deviceId,
+        conversationId,
+        callId,
+        media: "video",
+      });
+      expect(requests).toHaveLength(1);
+      const incomingRequest = requests[0];
+      if (!incomingRequest) throw new Error("missing incoming push");
+      expect(String(incomingRequest.headers.urgency)).toBe("high");
+      expect(String(incomingRequest.headers.ttl)).toBe("35");
+      const decryptedIncoming = decryptWebPushBody(incomingRequest.body, keys);
+      const incoming = JSON.parse(
+        decryptedIncoming.subarray(0, decryptedIncoming.length - 1).toString("utf8"),
+      ) as {
+        type: string;
+        kind: string;
+        body: string;
+        url: string;
+        tag: string;
+        callId: string;
+      };
+      expect(incoming.type).toBe("call");
+      expect(incoming.kind).toBe("incoming");
+      expect(incoming.body).toBe("영상 통화가 걸려왔습니다.");
+      expect(incoming.callId).toBe(callId);
+      expect(incoming.url).toBe(`/c/${conversationId}?call=${callId}`);
+      expect(incoming.tag).toBe(`onemoments-call-${conversationId}`);
+
+      await sendCallDismissedWebPushes(ctx.db, vapidTestConfig(), {
+        calleeUserId: userId,
+        deviceId,
+        conversationId,
+        callId,
+        media: "video",
+        reason: "answered",
+      });
+      expect(requests).toHaveLength(2);
+      const endedRequest = requests[1];
+      if (!endedRequest) throw new Error("missing ended push");
+      const decryptedEnded = decryptWebPushBody(endedRequest.body, keys);
+      const ended = JSON.parse(
+        decryptedEnded.subarray(0, decryptedEnded.length - 1).toString("utf8"),
+      ) as { kind: string; body: string; tag: string };
+      expect(ended.kind).toBe("ended");
+      expect(ended.body).toBe("다른 기기에서 통화를 받았습니다.");
+      expect(ended.tag).toBe(`onemoments-call-${conversationId}`);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

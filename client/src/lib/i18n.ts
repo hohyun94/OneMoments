@@ -59,6 +59,7 @@ const ko: Dictionary = {
   "nav.diary": "일기장",
   "nav.admin": "관리자 콘솔",
   "nav.devices": "기기 관리",
+  "nav.androidApp": "Android 앱 설치",
   "nav.logout": "로그아웃",
   "nav.language": "언어",
 
@@ -1145,6 +1146,7 @@ const en: Dictionary = {
   "nav.diary": "Diary",
   "nav.admin": "Admin console",
   "nav.devices": "Devices",
+  "nav.androidApp": "Install Android app",
   "nav.logout": "Sign out",
   "nav.language": "Language",
 

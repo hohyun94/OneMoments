@@ -54,6 +54,11 @@ export interface AndroidUpdateInfo {
   latest: AndroidLatestRelease & { absoluteUrl: string };
 }
 
+/** 서버가 내려준 상대 URL 을 현재 사이트 기준 절대 URL 로 바꾼다. */
+export function resolveAndroidDownloadUrl(url: string, origin: string): string {
+  return new URL(url, origin).toString();
+}
+
 /** versionCode 는 단조 증가하므로 숫자 비교만으로 최신 여부를 판단한다. */
 export function isNewerVersionCode(current: number, latest: number): boolean {
   return Number.isFinite(latest) && Number.isFinite(current) && latest > current;

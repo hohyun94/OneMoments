@@ -64,6 +64,8 @@ describe("i18n", () => {
     // 사이드바 접기·상대 기기 라벨
     expect(translate("ko", "sidebar.collapse")).toBe("사이드바 접기");
     expect(translate("ko", "sidebar.expand")).toBe("사이드바 펼치기");
+    expect(translate("ko", "nav.androidApp")).toBe("Android 앱 설치");
+    expect(translate("en", "nav.androidApp")).toBe("Install Android app");
     expect(translate("ko", "chat.peerDevice", { name: "iPhone" })).toBe("상대 iPhone");
     expect(translate("en", "chat.peerDevice", { name: "iPhone" })).toBe("Their iPhone");
     expect(translate("en", "sidebar.members", { count: 3 })).toBe("3 members");

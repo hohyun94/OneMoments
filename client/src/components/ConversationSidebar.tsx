@@ -29,6 +29,7 @@ import { formatListTime } from "../lib/format.ts";
 import { searchMessages, type SearchableMessage } from "../lib/search.ts";
 import type { RealtimeStatus } from "../realtime.tsx";
 import type { ConversationSummary } from "../types.ts";
+import { AndroidAppMenuItem } from "./AndroidAppDownloadCard.tsx";
 import { LanguageToggle } from "./LanguageToggle.tsx";
 import { Avatar, Button, Dialog, cn } from "./ui.tsx";
 
@@ -390,6 +391,7 @@ export function ConversationSidebar({
           <Smartphone className="h-4 w-4" aria-hidden />
           {t("nav.devices")}
         </Button>
+        <AndroidAppMenuItem />
         <div className="flex items-center justify-between gap-2 px-1 py-2">
           <span className="text-xs text-zinc-500">{t("nav.language")}</span>
           <LanguageToggle />

@@ -69,6 +69,7 @@ docker exec onemoments-postgres psql -U onemoments -d onemoments -c "CREATE DATA
 | `RECOVERY_CHALLENGE_TTL_SECONDS` | — | 복구 챌린지 유효 시간(기본 300초) |
 | `ATTACHMENT_MAX_BYTES` | — | 첨부 암호문 최대 크기(기본 8MB) |
 | `ATTACHMENT_DIR` | — | 첨부 저장 경로(compose에서 `/app/data/attachments` + 볼륨) |
+| `ANDROID_APK_DIR` | — | APK 배포 경로(운영: `/app/data/android`, 영구 볼륨 필요) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | — | Web Push VAPID 키(`pnpm push:keys`). 없으면 푸시 비활성 |
 | `VAPID_SUBJECT` | — | `mailto:` 또는 `https://` 연락처 |
 | `PUSH_TTL_SECONDS` | — | 푸시 보관 TTL(기본 3600) |

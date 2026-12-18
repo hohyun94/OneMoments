@@ -26,6 +26,15 @@ import {
   videoTransceiverRole,
   type CameraFacing,
 } from "./lib/call.ts";
+import {
+  acquireCallAudio,
+  applyCallAudioSession,
+  nativeCallAudioAvailable,
+  resetCallAudioSession,
+  resetNativeCallAudio,
+  setNativeSpeakerphone,
+  speakerphoneForMedia,
+} from "./lib/callAudio.ts";
 import { useRealtime } from "./realtime.tsx";
 import { startRingtone, stopVibration, vibrateIncomingCall } from "./lib/callRing.ts";
 import { closeCallNotification, showIncomingCallNotification } from "./lib/push.ts";
@@ -87,6 +96,12 @@ interface CallContextValue {
   toggleScreenShare: () => Promise<void>;
   /** 전면/후면 카메라 전환(장치가 2개 이상일 때). */
   flipCamera: () => Promise<void>;
+  /** 네이티브 음성 통화에서 스피커 사용 여부(기본 수화부). */
+  speakerOn: boolean;
+  /** 수화부/스피커 토글 노출 여부(안드로이드 래퍼). */
+  speakerToggleAvailable: boolean;
+  /** 네이티브 음성 통화의 스피커/수화부 전환. */
+  toggleSpeaker: () => void;
   /** 원격/로컬 영상 표시용 엘리먼트 참조(영상 통화에서만 사용). */
   remoteVideoRef: RefObject<HTMLVideoElement | null>;
   /** 상대가 화면을 공유할 때 작은 타일로 보여줄 상대 카메라. */
@@ -155,6 +170,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
   const [localVideoStream, setLocalVideoStream] = useState<MediaStream | null>(null);
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
+  /** 네이티브 음성 통화의 스피커 사용 여부(기본 수화부). */
+  const [speakerOn, setSpeakerOn] = useState(false);
+  const speakerOnRef = useRef(false);
+  const [speakerToggleAvailable] = useState(() => nativeCallAudioAvailable());
+  /** 오디오 트랙이 인터럽트로 끊겼을 때 재획득하는 함수(최신 콜백 참조). */
+  const recoverAudioRef = useRef<(() => void) | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const pendingOfferRef = useRef<CallSignal["description"] | null>(null);
   const ringTimerRef = useRef<number | undefined>(undefined);
@@ -209,6 +230,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [session?.phase, session?.callId]);
 
   const releaseMedia = useCallback(() => {
+    // 통화용 오디오 세션/라우팅을 기본 상태로 되돌린다.
+    resetCallAudioSession();
+    void resetNativeCallAudio();
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
     localStreamRef.current = null;
     previewStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -245,6 +269,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     (note: string) => {
       clearTimers();
       releaseMedia();
+      speakerOnRef.current = false;
+      setSpeakerOn(false);
       // 통화 알림이 남아 있으면 정리한다.
       const conversationId = sessionRef.current?.conversationId;
       if (conversationId) void closeCallNotification(conversationId);
@@ -344,6 +370,83 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** 마이크 트랙이 mute/ended 되면 잠시 후 재획득을 시도한다(iOS 오디오 인터럽트 회피). */
+  const monitorAudioTrack = useCallback((stream: MediaStream) => {
+    const track = stream.getAudioTracks()[0];
+    if (!track) return;
+    const retry = () => {
+      window.setTimeout(() => {
+        const current = localStreamRef.current?.getAudioTracks()[0] ?? null;
+        if (!current || current.readyState === "ended" || current.muted) {
+          recoverAudioRef.current?.();
+        }
+      }, 1_000);
+    };
+    track.onmute = retry;
+    track.onended = retry;
+  }, []);
+
+  /**
+   * 통화 중 마이크가 끊기면 새 트랙을 얻어 송신 트랙을 교체한다.
+   * WebKit 은 전화·시리 등 오디오 인터럽트 뒤 트랙이 살아 있어도 무음이 될 수 있다.
+   */
+  const recoverAudioTrack = useCallback(async () => {
+    const current = sessionRef.current;
+    const pc = pcRef.current;
+    const local = localStreamRef.current;
+    if (!current || !pc || !local) return;
+    if (current.phase !== "connecting" && current.phase !== "active") return;
+    if (current.muted) return;
+    const existing = local.getAudioTracks()[0] ?? null;
+    if (existing && existing.readyState === "live" && !existing.muted) return;
+    try {
+      const fresh = await acquireCallAudio();
+      const track = fresh.getAudioTracks()[0];
+      if (!track) {
+        fresh.getTracks().forEach((item) => item.stop());
+        return;
+      }
+      const sender =
+        pc.getSenders().find((item) => item.track?.kind === "audio") ??
+        pc.getTransceivers().find((tx) => tx.receiver.track?.kind === "audio")?.sender ??
+        null;
+      if (!sender) {
+        fresh.getTracks().forEach((item) => item.stop());
+        return;
+      }
+      await sender.replaceTrack(track);
+      if (existing) {
+        local.removeTrack(existing);
+        existing.stop();
+      }
+      local.addTrack(track);
+      monitorAudioTrack(local);
+    } catch {
+      // 재획득 실패는 일시적일 수 있어 다음 visibility/mute 이벤트에서 다시 시도한다.
+    }
+  }, [monitorAudioTrack]);
+
+  // 최신 복구 콜백을 참조해 두어 mute 이벤트/가시성 핸들러가 항상 최신 상태를 쓰게 한다.
+  useEffect(() => {
+    recoverAudioRef.current = () => void recoverAudioTrack();
+  }, [recoverAudioTrack]);
+
+  // 화면이 다시 보이면 마이크 트랙 상태를 점검한다(iOS 오디오 인터럽트 회피).
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      const current = sessionRef.current;
+      if (!current || (current.phase !== "connecting" && current.phase !== "active")) return;
+      window.setTimeout(() => recoverAudioRef.current?.(), 400);
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("pageshow", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("pageshow", check);
+    };
+  }, []);
+
   /**
    * 상대 offer 로 만들어진 트랜시버에 **내 트랙을 붙인다**(수신 측).
    *
@@ -382,6 +485,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       callId: string,
       media: "audio" | "video",
       role: "offerer" | "answerer",
+      /** 수락 제스처 안에서 미리 시작한 마이크 요청(음성 통화). */
+      prefetchedAudio: Promise<MediaStream> | null = null,
     ): Promise<RTCPeerConnection | null> => {
       if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
         finish(t("call.error.unsupported"));
@@ -395,30 +500,52 @@ export function CallProvider({ children }: { children: ReactNode }) {
               .find((track) => track.readyState === "live") ?? null)
           : null;
       let stream: MediaStream;
-      try {
-        if (previewTrack) {
-          const audio = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          });
-          stream = new MediaStream([...audio.getAudioTracks(), previewTrack]);
-          previewStreamRef.current = null;
-        } else {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            ...(media === "video" ? { video: videoConstraints(facingRef.current) } : {}),
-          });
+      if (media === "audio" && prefetchedAudio) {
+        try {
+          stream = await prefetchedAudio;
+        } catch {
+          finish(t("call.error.micPermission"));
+          return null;
         }
-      } catch {
-        finish(
-          previewTrack
-            ? t("call.error.micPermission")
-            : media === "video"
-              ? t("call.error.cameraMicPermission")
-              : t("call.error.micPermission"),
-        );
+      } else {
+        try {
+          if (previewTrack) {
+            const audio = await acquireCallAudio();
+            stream = new MediaStream([...audio.getAudioTracks(), previewTrack]);
+            previewStreamRef.current = null;
+          } else {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+              ...(media === "video" ? { video: videoConstraints(facingRef.current) } : {}),
+            });
+          }
+        } catch {
+          finish(
+            previewTrack
+              ? t("call.error.micPermission")
+              : media === "video"
+                ? t("call.error.cameraMicPermission")
+                : t("call.error.micPermission"),
+          );
+          return null;
+        }
+      }
+      // 통화가 마이크/카메라 준비 중에 끝났다면 장치를 켜 둔 채 두지 않는다.
+      const latest = sessionRef.current;
+      if (!latest || latest.callId !== callId) {
+        stream.getTracks().forEach((track) => track.stop());
         return null;
       }
       localStreamRef.current = stream;
+      // iOS Safari 는 음성 통화에서 수화부·마이크를 함께 쓰는 세션이 필요하다.
+      applyCallAudioSession(media);
+      if (stream.getAudioTracks().length > 0) monitorAudioTrack(stream);
+      if (speakerToggleAvailable) {
+        const useSpeaker = speakerphoneForMedia(media);
+        speakerOnRef.current = useSpeaker;
+        setSpeakerOn(useSpeaker);
+        void setNativeSpeakerphone(useSpeaker);
+      }
       if (media === "video") {
         cameraTrackRef.current = stream.getVideoTracks()[0] ?? null;
         setLocalVideoStream(stream);
@@ -487,7 +614,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
         const remote = remoteAudioRef.current;
         if (!remote) return;
         remote.srcObject = event.streams[0] ?? new MediaStream([event.track]);
-        void remote.play().catch(() => undefined);
+        void remote.play().catch(() => {
+          // iOS 자동 재생이 막히면 다음 터치에서 다시 재생한다.
+          const retry = () => void remote.play().catch(() => undefined);
+          window.addEventListener("pointerdown", retry, { once: true });
+        });
       };
       pc.onconnectionstatechange = () => {
         const current = sessionRef.current;
@@ -500,6 +631,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
           if (restartTimerRef.current) window.clearTimeout(restartTimerRef.current);
           restartTimerRef.current = undefined;
           restartAttemptsRef.current = 0;
+          // 오디오 세션/라우팅을 연결 시점에 한 번 더 적용한다(일부 기기에서 늦게 잡힌다).
+          applyCallAudioSession(current.media);
+          if (speakerToggleAvailable) {
+            const useSpeaker = speakerOnRef.current;
+            void setNativeSpeakerphone(useSpeaker);
+            window.setTimeout(() => {
+              if (sessionRef.current?.callId === callId) {
+                void setNativeSpeakerphone(speakerOnRef.current);
+              }
+            }, 500);
+          }
           setSession((value) =>
             value?.callId === callId
               ? {
@@ -540,7 +682,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       };
       return pc;
     },
-    [attemptIceRestart, finish, refreshCameraDevices, sendFrame, sendSignal],
+    [attemptIceRestart, finish, monitorAudioTrack, refreshCameraDevices, sendFrame, sendSignal, speakerToggleAvailable],
   );
 
   const ensureConfig = useCallback(async (): Promise<CallConfig | null> => {
@@ -648,6 +790,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return;
       }
       clearTimers();
+      // iOS: 발신 시작(사용자 제스처) 시점에 통화 오디오 세션을 잡아 둔다.
+      applyCallAudioSession(media);
       const callId = crypto.randomUUID();
       setSession({
         callId,
@@ -712,25 +856,39 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!current || current.phase !== "incoming") return;
     // 수락하면 뜬 통화 알림을 닫는다.
     void closeCallNotification(current.conversationId);
+    // iOS: 수락 제스처 안에서 오디오 세션을 통화 모드(수화부)로 바꾼다.
+    applyCallAudioSession(current.media);
+    // 마이크는 제스처 안에서 바로 요청한다(모바일 브라우저 정책).
+    const prefetchedAudio = current.media === "audio" ? acquireCallAudio() : null;
+    prefetchedAudio?.catch(() => undefined);
     const cfg = await ensureConfig();
     if (!cfg) {
+      prefetchedAudio
+        ?.then((stream) => stream.getTracks().forEach((track) => track.stop()))
+        .catch(() => undefined);
       declineInternal(
-      current.callId,
-      current.conversationId,
-      "unsupported",
-      current.peerDeviceId,
-    );
+        current.callId,
+        current.conversationId,
+        "unsupported",
+        current.peerDeviceId,
+      );
       finish(t("call.error.audioUnavailable"));
       return;
     }
-    const pc = await prepareConnection(cfg, current.callId, current.media, "answerer");
+    const pc = await prepareConnection(
+      cfg,
+      current.callId,
+      current.media,
+      "answerer",
+      prefetchedAudio,
+    );
     if (!pc) {
       declineInternal(
-      current.callId,
-      current.conversationId,
-      "unsupported",
-      current.peerDeviceId,
-    );
+        current.callId,
+        current.conversationId,
+        "unsupported",
+        current.peerDeviceId,
+      );
       return;
     }
     clearTimers();
@@ -812,6 +970,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const nextMuted = tracks.some((track) => track.enabled);
     for (const track of tracks) track.enabled = !nextMuted;
     setSession((current) => (current ? { ...current, muted: nextMuted } : current));
+    if (!nextMuted) {
+      // 음소거 해제 시 트랙이 인터럽트로 무음이면 다시 얻는다.
+      window.setTimeout(() => recoverAudioRef.current?.(), 500);
+    }
   }, []);
 
   const toggleCamera = useCallback(() => {
@@ -824,6 +986,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
     for (const track of tracks) track.enabled = !turningOff;
     setSession((current) => (current ? { ...current, cameraOff: turningOff } : current));
   }, []);
+
+  /** 네이티브 음성 통화에서 수화부 ↔ 스피커를 전환한다. */
+  const toggleSpeaker = useCallback(() => {
+    if (!speakerToggleAvailable) return;
+    setSpeakerOn((current) => {
+      const next = !current;
+      speakerOnRef.current = next;
+      void setNativeSpeakerphone(next);
+      return next;
+    });
+  }, [speakerToggleAvailable]);
 
   /**
    * 화면 공유 토글.
@@ -1168,6 +1341,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       toggleCamera,
       toggleScreenShare,
       flipCamera,
+      speakerOn,
+      speakerToggleAvailable,
+      toggleSpeaker,
       remoteVideoRef,
       remoteCameraRef,
       localVideoRef,
@@ -1189,18 +1365,28 @@ export function CallProvider({ children }: { children: ReactNode }) {
       remoteScreenStream,
       remoteVideoStream,
       session,
+      speakerOn,
+      speakerToggleAvailable,
       startCall,
       toggleCamera,
       toggleMute,
       toggleScreenShare,
+      toggleSpeaker,
     ],
   );
 
   return (
     <CallContext.Provider value={value}>
       {children}
-      {/* 원격 오디오 출력(수락 제스처 이후 재생된다). */}
-      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+      {/* 원격 오디오 출력(수락 제스처 이후 재생된다). iOS 는 display:none 미디어를 재생하지 않을 수 있어 시각적으로만 숨긴다. */}
+      <audio
+        ref={remoteAudioRef}
+        autoPlay
+        playsInline
+        aria-hidden="true"
+        tabIndex={-1}
+        className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+      />
       <CallOverlay />
     </CallContext.Provider>
   );

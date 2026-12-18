@@ -1,5 +1,6 @@
 ﻿import { useI18n } from "../i18n.tsx";
 import {
+  Ear,
   Mic,
   MicOff,
   PhoneCall,
@@ -9,6 +10,7 @@ import {
   SwitchCamera,
   Video,
   VideoOff,
+  Volume2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -29,6 +31,9 @@ export function CallOverlay() {
     toggleCamera,
     toggleScreenShare,
     flipCamera,
+    speakerOn,
+    speakerToggleAvailable,
+    toggleSpeaker,
     remoteVideoRef,
     remoteCameraRef,
     localVideoRef,
@@ -324,6 +329,23 @@ export function CallOverlay() {
           </div>
           {session.phase === "active" ? (
             <span className="flex items-center gap-1">
+              {speakerToggleAvailable && session.media === "audio" ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={speakerOn ? "outline" : "ghost"}
+                  onClick={toggleSpeaker}
+                  aria-label={t(speakerOn ? "call.earpiece" : "call.speaker")}
+                  aria-pressed={speakerOn}
+                  title={t(speakerOn ? "call.earpiece" : "call.speaker")}
+                >
+                  {speakerOn ? (
+                    <Volume2 className="h-4 w-4" aria-hidden />
+                  ) : (
+                    <Ear className="h-4 w-4" aria-hidden />
+                  )}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 size="icon"

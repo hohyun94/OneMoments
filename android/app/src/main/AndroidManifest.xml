@@ -53,6 +53,7 @@
       Capacitor 9 의 BridgeWebChromeClient 는 getUserMedia 요청 시 아래 런타임 권한을 자동으로 요청하지만,
       **매니페스트에 선언되지 않은 권한은 OS 가 즉시 거부**하므로 여기서 선언해야 한다.
       - RECORD_AUDIO / MODIFY_AUDIO_SETTINGS: 마이크(음성 통화)
+        MODIFY_AUDIO_SETTINGS 는 네이티브 CallAudio 플러그인의 수화부/스피커 전환에도 쓰인다.
       - CAMERA: 영상 통화(카메라)
       - uses-feature required=false: 카메라/마이크가 없는 기기에도 설치 허용
     -->

@@ -88,11 +88,21 @@ public class NativeCoreAndroidTest {
         );
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         boolean found = false;
-        if (manager != null) {
-            for (android.service.notification.StatusBarNotification item
-                : manager.getActiveNotifications()) {
-                if (item.getId() == 7201) {
-                    found = true;
+        for (int attempt = 0; attempt < 20 && !found; attempt += 1) {
+            if (manager != null) {
+                for (android.service.notification.StatusBarNotification item
+                    : manager.getActiveNotifications()) {
+                    if (item.getId() == 7201) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (!found) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
                     break;
                 }
             }

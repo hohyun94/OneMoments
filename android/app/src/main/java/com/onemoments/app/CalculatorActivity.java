@@ -430,10 +430,6 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     }
 
     private void equals() {
-        if (secretBuffer.length() > 0 && secretBuffer.toString().equals(secretCode())) {
-            openRealApp();
-            return;
-        }
         if (expression.length() == 0 || justEvaluated) return;
 
         String input = expression.toString();

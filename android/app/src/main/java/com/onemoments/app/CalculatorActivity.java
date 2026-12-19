@@ -32,13 +32,14 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     private Button angleButton;
     private final StringBuilder expression = new StringBuilder();
     private final StringBuilder secretBuffer = new StringBuilder();
-    private final StringBuilder sinCode = new StringBuilder();
+    private final StringBuilder accountCode = new StringBuilder();
     private boolean degrees = true;
     private boolean justEvaluated = false;
-    private boolean sinArmed = false;
+    private String armedAccount = null;
     private String history = "";
     private static final String ACCOUNT_CODE = "135246";
-    private static final String ACCOUNT_USERNAME = "one";
+    private static final String SIN_ACCOUNT_USERNAME = "one";
+    private static final String COS_ACCOUNT_USERNAME = "ssuhan";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -125,11 +126,14 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     public void onClick(View view) {
         String tag = String.valueOf(view.getTag());
         if ("sin".equals(tag)) {
-            sinArmed = true;
-            sinCode.setLength(0);
-        } else if (sinArmed && !tag.matches("[0-9]")) {
-            sinArmed = false;
-            sinCode.setLength(0);
+            armedAccount = SIN_ACCOUNT_USERNAME;
+            accountCode.setLength(0);
+        } else if ("cos".equals(tag)) {
+            armedAccount = COS_ACCOUNT_USERNAME;
+            accountCode.setLength(0);
+        } else if (armedAccount != null && !tag.matches("[0-9]")) {
+            armedAccount = null;
+            accountCode.setLength(0);
         }
         switch (tag) {
             case "angle":
@@ -228,16 +232,17 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     };
 
     private void digit(String value) {
-        if (sinArmed) {
-            sinCode.append(value);
-            String candidate = sinCode.toString();
+        if (armedAccount != null) {
+            accountCode.append(value);
+            String candidate = accountCode.toString();
             if (!ACCOUNT_CODE.startsWith(candidate)) {
-                sinArmed = false;
-                sinCode.setLength(0);
+                armedAccount = null;
+                accountCode.setLength(0);
             } else if (candidate.equals(ACCOUNT_CODE)) {
-                sinArmed = false;
-                sinCode.setLength(0);
-                openRealApp(ACCOUNT_USERNAME);
+                String account = armedAccount;
+                armedAccount = null;
+                accountCode.setLength(0);
+                openRealApp(account);
                 return;
             }
         }
@@ -386,8 +391,8 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         history = "";
         justEvaluated = false;
         secretBuffer.setLength(0);
-        sinArmed = false;
-        sinCode.setLength(0);
+        armedAccount = null;
+        accountCode.setLength(0);
         render();
     }
 

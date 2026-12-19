@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/calculator_background"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1.25"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <TextView
+            android:id="@+id/calculator_expression"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="start"
+            android:gravity="bottom|end"
+            android:maxLines="1"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:textColor="@color/calculator_expression_text"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/calculator_display"
+            style="@style/CalculatorDisplay"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:autoSizeMaxTextSize="44sp"
+            android:autoSizeMinTextSize="22sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:padding="8dp"
+            android:text="0" />
+    </LinearLayout>
+
+    <GridLayout
+        android:id="@+id/calculator_keys"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="6.2"
+        android:alignmentMode="alignBounds"
+        android:columnCount="5"
+        android:orientation="horizontal"
+        android:rowCount="7"
+        android:useDefaultMargins="false" />
+</LinearLayout>

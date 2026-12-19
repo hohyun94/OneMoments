@@ -8,4 +8,9 @@
     <color name="calculator_operator">#FF7043</color>
     <color name="calculator_operator_text">#111111</color>
     <color name="calculator_display_text">#F5F5F5</color>
+    <color name="calculator_function">#263238</color>
+    <color name="calculator_function_text">#CFD8DC</color>
+    <color name="calculator_toggle">#455A64</color>
+    <color name="calculator_toggle_text">#ECEFF1</color>
+    <color name="calculator_expression_text">#90A4AE</color>
 </resources>

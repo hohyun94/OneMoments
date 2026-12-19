@@ -1,111 +1,401 @@
 package com.onemoments.app;
 
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.Button;
+import android.widget.GridLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Locale;
 
 /**
- * 위장 런처 화면.
+ * 공학용 계산기로 위장한 런처.
  *
- * 평범한 계산기로 보이지만, 빌드 시 넣은 비밀 숫자 코드를 입력하고 {@code =} 를 누르면
- * 실제 OneMoments WebView(MainActivity)를 연다. 계산기는 실제로 동작해야 자연스러우므로
- * 사칙연산·퍼센트·부호 전환을 지원한다.
+ * - 5열 과학 함수 키패드(삼각·로그·루트·제곱·상수·괄호)를 제공한다.
+ * - 빌드 시 넣은 비밀 숫자 코드를 입력하고 {@code =} 를 누르면 실제 앱을 연다.
+ * - 계산기는 실제로 동작해야 자연스러우므로 식 전체를 평가한다.
  */
 public class CalculatorActivity extends AppCompatActivity implements View.OnClickListener {
     public static final String EXTRA_PENDING_PATH = "onemoments_pending_path";
 
     private TextView display;
-    private String entry = "0";
-    private double stored = 0;
-    private String operator = null;
-    private boolean resetEntry = true;
+    private TextView expressionView;
+    private Button angleButton;
+    private final StringBuilder expression = new StringBuilder();
     private final StringBuilder secretBuffer = new StringBuilder();
+    private boolean degrees = true;
+    private boolean justEvaluated = false;
+    private String history = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_calculator);
+        setContentView(R.layout.activity_scientific_calculator);
         display = findViewById(R.id.calculator_display);
-        int[] ids = {
-            R.id.calculator_clear, R.id.calculator_sign, R.id.calculator_percent,
-            R.id.calculator_divide, R.id.calculator_7, R.id.calculator_8,
-            R.id.calculator_9, R.id.calculator_multiply, R.id.calculator_4,
-            R.id.calculator_5, R.id.calculator_6, R.id.calculator_minus,
-            R.id.calculator_1, R.id.calculator_2, R.id.calculator_3,
-            R.id.calculator_plus, R.id.calculator_0, R.id.calculator_dot,
-            R.id.calculator_equals,
-        };
-        for (int id : ids) findViewById(id).setOnClickListener(this);
-        render(entry);
+        expressionView = findViewById(R.id.calculator_expression);
+        GridLayout grid = findViewById(R.id.calculator_keys);
+        buildKeypad(grid);
+        render();
+    }
+
+    private void buildKeypad(GridLayout grid) {
+        grid.setColumnCount(5);
+        grid.setRowCount((KEYS.length + 4) / 5);
+        for (int index = 0; index < KEYS.length; index++) {
+            String[] spec = KEYS[index];
+            int row = index / 5;
+            int col = index % 5;
+            Button button = new Button(this);
+            button.setText(spec[0]);
+            button.setTag(spec[1]);
+            button.setAllCaps(false);
+            button.setGravity(Gravity.CENTER);
+            button.setIncludeFontPadding(false);
+            button.setPadding(0, 0, 0, 0);
+            button.setMinWidth(0);
+            button.setMinimumWidth(0);
+            button.setMinHeight(0);
+            button.setMinimumHeight(0);
+            button.setStateListAnimator(null);
+            applyKeyStyle(button, spec[2]);
+            if ("angle".equals(spec[1])) angleButton = button;
+            GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                GridLayout.spec(row, 1, 1f),
+                GridLayout.spec(col, 1, 1f)
+            );
+            params.width = 0;
+            params.height = 0;
+            params.setMargins(3, 3, 3, 3);
+            button.setLayoutParams(params);
+            button.setOnClickListener(this);
+            grid.addView(button);
+        }
+    }
+
+    private void applyKeyStyle(Button button, String type) {
+        int background;
+        int text;
+        float size;
+        switch (type) {
+            case "func":
+                background = R.color.calculator_function;
+                text = R.color.calculator_function_text;
+                size = 13;
+                break;
+            case "toggle":
+                background = R.color.calculator_toggle;
+                text = R.color.calculator_toggle_text;
+                size = 11;
+                break;
+            case "op":
+                background = R.color.calculator_operator;
+                text = R.color.calculator_operator_text;
+                size = 20;
+                break;
+            case "action":
+                background = R.color.calculator_action;
+                text = R.color.calculator_action_text;
+                size = 16;
+                break;
+            default:
+                background = R.color.calculator_key;
+                text = R.color.calculator_key_text;
+                size = 20;
+                break;
+        }
+        button.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(this, background)));
+        button.setTextColor(ContextCompat.getColor(this, text));
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
     }
 
     @Override
     public void onClick(View view) {
-        Object tag = view.getTag();
-        if (tag == null) return;
-        String key = String.valueOf(tag);
-        if (key.matches("[0-9]")) {
-            onDigit(key);
-        } else if (".".equals(key)) {
-            onDecimal();
-        } else if ("C".equals(key)) {
-            clear();
-        } else if ("±".equals(key)) {
-            toggleSign();
-        } else if ("%".equals(key)) {
-            percent();
-        } else if ("=".equals(key)) {
-            equals();
-        } else if ("+".equals(key) || "-".equals(key) || "×".equals(key) || "÷".equals(key)) {
-            applyOperator(key);
+        String tag = String.valueOf(view.getTag());
+        switch (tag) {
+            case "angle":
+                toggleAngle();
+                return;
+            case "back":
+                backspace();
+                return;
+            case "clear":
+                clear();
+                return;
+            case "equals":
+                equals();
+                return;
+            case "sign":
+                toggleSign();
+                return;
+            case "sin":
+            case "cos":
+            case "tan":
+            case "log":
+            case "ln":
+                applyFunction(tag);
+                return;
+            case "sqrt":
+                applyFunction("sqrt");
+                return;
+            case "square":
+                applyFunction("square");
+                return;
+            case "inv":
+                applyFunction("inv");
+                return;
+            case "π":
+            case "e":
+                appendConstant(tag);
+                return;
+            case "(":
+            case ")":
+            case "!":
+            case "%":
+                appendSymbol(tag);
+                return;
+            default:
+                break;
+        }
+        if (tag.matches("[0-9]")) {
+            digit(tag);
+            return;
+        }
+        if (".".equals(tag)) {
+            decimal();
+            return;
+        }
+        if ("+".equals(tag) || "-".equals(tag) || "×".equals(tag) || "÷".equals(tag) || "^".equals(tag)) {
+            operator(tag);
         }
     }
 
-    private void onDigit(String digit) {
-        if (resetEntry) {
-            entry = digit;
-            resetEntry = false;
-        } else if ("0".equals(entry)) {
-            entry = digit;
-        } else if (entry.length() < 16) {
-            entry += digit;
+    private static final String[][] KEYS = {
+        {"DEG", "angle", "toggle"},
+        {"sin", "sin", "func"},
+        {"cos", "cos", "func"},
+        {"tan", "tan", "func"},
+        {"⌫", "back", "action"},
+        {"log", "log", "func"},
+        {"ln", "ln", "func"},
+        {"√", "sqrt", "func"},
+        {"x²", "square", "func"},
+        {"1/x", "inv", "func"},
+        {"(", "(", "func"},
+        {")", ")", "func"},
+        {"xʸ", "^", "func"},
+        {"π", "π", "func"},
+        {"!", "!", "func"},
+        {"7", "7", "digit"},
+        {"8", "8", "digit"},
+        {"9", "9", "digit"},
+        {"÷", "÷", "op"},
+        {"C", "clear", "action"},
+        {"4", "4", "digit"},
+        {"5", "5", "digit"},
+        {"6", "6", "digit"},
+        {"×", "×", "op"},
+        {"%", "%", "action"},
+        {"1", "1", "digit"},
+        {"2", "2", "digit"},
+        {"3", "3", "digit"},
+        {"−", "-", "op"},
+        {"e", "e", "func"},
+        {"0", "0", "digit"},
+        {".", ".", "digit"},
+        {"±", "sign", "func"},
+        {"+", "+", "op"},
+        {"=", "equals", "op"}
+    };
+
+    private void digit(String value) {
+        if (justEvaluated || "Error".contentEquals(expression)) {
+            expression.setLength(0);
+            history = "";
+            justEvaluated = false;
         }
-        secretBuffer.append(digit);
+        expression.append(value);
+        secretBuffer.append(value);
         if (secretBuffer.length() > 32) {
             secretBuffer.delete(0, secretBuffer.length() - 32);
         }
-        render(entry);
+        render();
     }
 
-    private void onDecimal() {
-        if (resetEntry) {
-            entry = "0.";
-            resetEntry = false;
-        } else if (!entry.contains(".")) {
-            entry += ".";
+    private void decimal() {
+        if (justEvaluated || "Error".contentEquals(expression)) {
+            expression.setLength(0);
+            history = "";
+            justEvaluated = false;
+        }
+        if (expression.length() == 0 || isOperator(expression.charAt(expression.length() - 1))) {
+            expression.append("0.");
+        } else if (expression.charAt(expression.length() - 1) != '.') {
+            expression.append('.');
         }
         secretBuffer.setLength(0);
-        render(entry);
+        render();
     }
 
-    private void applyOperator(String nextOperator) {
-        double current = parse(entry);
-        if (operator != null) {
-            stored = apply(stored, current, operator);
-            entry = format(stored);
+    private void operator(String op) {
+        if (justEvaluated) {
+            history = "";
+            justEvaluated = false;
+        }
+        if ("Error".contentEquals(expression)) {
+            expression.setLength(0);
+        }
+        if (expression.length() == 0) {
+            if ("-".equals(op)) {
+                expression.append('-');
+                secretBuffer.setLength(0);
+                render();
+                return;
+            }
+            expression.append('0');
+        }
+        char last = expression.charAt(expression.length() - 1);
+        if (isOperator(last)) {
+            expression.setCharAt(expression.length() - 1, op.charAt(0));
         } else {
-            stored = current;
+            expression.append(op);
         }
-        operator = nextOperator;
-        resetEntry = true;
         secretBuffer.setLength(0);
-        render(entry);
+        render();
+    }
+
+    private void appendSymbol(String symbol) {
+        if (justEvaluated) {
+            if ("(".equals(symbol)) {
+                expression.setLength(0);
+                history = "";
+            }
+            justEvaluated = false;
+        }
+        if ((")".equals(symbol) || "!".equals(symbol) || "%".equals(symbol))
+            && expression.length() == 0) {
+            return;
+        }
+        expression.append(symbol);
+        secretBuffer.setLength(0);
+        render();
+    }
+
+    private void appendConstant(String constant) {
+        if (justEvaluated || "Error".contentEquals(expression)) {
+            expression.setLength(0);
+            history = "";
+            justEvaluated = false;
+        }
+        expression.append(constant);
+        secretBuffer.setLength(0);
+        render();
+    }
+
+    private void applyFunction(String name) {
+        if ("Error".contentEquals(expression)) {
+            expression.setLength(0);
+            history = "";
+        }
+        if (justEvaluated) {
+            history = "";
+            justEvaluated = false;
+        }
+        String inner = expression.toString();
+        boolean empty = inner.isEmpty() || endsWithOperatorOrOpen(inner);
+        if ("square".equals(name)) {
+            expression.setLength(0);
+            if (empty) {
+                expression.append("0^2");
+            } else {
+                expression.append('(').append(inner).append(")^2");
+            }
+        } else if ("inv".equals(name)) {
+            expression.setLength(0);
+            if (empty) {
+                expression.append("1/");
+            } else {
+                expression.append("1/(").append(inner).append(')');
+            }
+        } else {
+            String prefix = "sqrt".equals(name) ? "√(" : name + "(";
+            if (empty) {
+                expression.append(prefix);
+            } else {
+                expression.setLength(0);
+                expression.append(prefix).append(inner).append(')');
+            }
+        }
+        secretBuffer.setLength(0);
+        render();
+    }
+
+    private void toggleAngle() {
+        degrees = !degrees;
+        if (angleButton != null) angleButton.setText(degrees ? "DEG" : "RAD");
+        secretBuffer.setLength(0);
+    }
+
+    private void backspace() {
+        if (expression.length() == 0) return;
+        if ("Error".contentEquals(expression)) {
+            clear();
+            return;
+        }
+        expression.deleteCharAt(expression.length() - 1);
+        history = "";
+        justEvaluated = false;
+        secretBuffer.setLength(0);
+        render();
+    }
+
+    private void clear() {
+        expression.setLength(0);
+        history = "";
+        justEvaluated = false;
+        secretBuffer.setLength(0);
+        render();
+    }
+
+
+    private void toggleSign() {
+        if (justEvaluated) {
+            history = "";
+            justEvaluated = false;
+        }
+        if (expression.length() == 0) {
+            expression.append('-');
+        } else {
+            char last = expression.charAt(expression.length() - 1);
+            if (isOperator(last) || last == '(') {
+                expression.append('-');
+            } else {
+                int start = expression.length();
+                while (start > 0) {
+                    char c = expression.charAt(start - 1);
+                    if (Character.isDigit(c) || c == '.') {
+                        start--;
+                    } else {
+                        break;
+                    }
+                }
+                if (start > 0 && expression.charAt(start - 1) == '-') {
+                    expression.deleteCharAt(start - 1);
+                } else {
+                    expression.insert(start, '-');
+                }
+            }
+        }
+        secretBuffer.setLength(0);
+        render();
     }
 
     private void equals() {
@@ -113,44 +403,33 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
             openRealApp();
             return;
         }
-        if (operator != null) {
-            double result = apply(stored, parse(entry), operator);
-            entry = format(result);
-            stored = result;
-            operator = null;
+        if (expression.length() == 0 || justEvaluated) return;
+
+        String input = expression.toString();
+        try {
+            double value = ScientificExpression.evaluate(input, degrees);
+            String result = format(value);
+            history = input;
+            expression.setLength(0);
+            expression.append(result);
+            justEvaluated = true;
+        } catch (RuntimeException error) {
+            history = input;
+            expression.setLength(0);
+            expression.append("Error");
+            justEvaluated = true;
         }
-        resetEntry = true;
         secretBuffer.setLength(0);
-        render(entry);
+        render();
     }
 
-    private void percent() {
-        entry = format(parse(entry) / 100.0);
-        resetEntry = true;
-        secretBuffer.setLength(0);
-        render(entry);
-    }
-
-    private void toggleSign() {
-        if (!"0".equals(entry)) {
-            entry = entry.startsWith("-") ? entry.substring(1) : "-" + entry;
+    private void render() {
+        if (display != null) {
+            display.setText(expression.length() == 0 ? "0" : expression.toString());
         }
-        resetEntry = true;
-        secretBuffer.setLength(0);
-        render(entry);
-    }
-
-    private void clear() {
-        entry = "0";
-        stored = 0;
-        operator = null;
-        resetEntry = true;
-        secretBuffer.setLength(0);
-        render(entry);
-    }
-
-    private void render(String value) {
-        if (display != null) display.setText(value);
+        if (expressionView != null) {
+            expressionView.setText(history.isEmpty() ? "" : history + " =");
+        }
     }
 
     private String secretCode() {
@@ -158,40 +437,31 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         return code.isEmpty() ? "2580" : code;
     }
 
-    private double parse(String value) {
-        try {
-            return Double.parseDouble(value);
-        } catch (NumberFormatException ignored) {
-            return 0;
-        }
-    }
-
-    private double apply(double left, double right, String op) {
-        switch (op) {
-            case "+":
-                return left + right;
-            case "-":
-                return left - right;
-            case "×":
-                return left * right;
-            case "÷":
-                return right == 0 ? Double.NaN : left / right;
-            default:
-                return right;
-        }
-    }
-
     private String format(double value) {
         if (Double.isNaN(value) || Double.isInfinite(value)) return "Error";
+        if (value == 0) return "0";
+        if (Math.abs(value) >= 1e12 || Math.abs(value) < 1e-9) {
+            return String.format(Locale.US, "%.8E", value);
+        }
         BigDecimal decimal = BigDecimal.valueOf(value).stripTrailingZeros();
         String text = decimal.toPlainString();
-        if (text.length() > 18) {
-            text = BigDecimal.valueOf(value)
+        if (text.length() > 16) {
+            decimal = BigDecimal.valueOf(value)
                 .setScale(8, RoundingMode.HALF_UP)
-                .stripTrailingZeros()
-                .toPlainString();
+                .stripTrailingZeros();
+            text = decimal.toPlainString();
         }
-        return text.length() > 18 ? text.substring(0, 18) : text;
+        return text.length() > 16 ? text.substring(0, 16) : text;
+    }
+
+    private boolean isOperator(char c) {
+        return c == '+' || c == '-' || c == '×' || c == '÷' || c == '^';
+    }
+
+    private boolean endsWithOperatorOrOpen(String value) {
+        if (value.isEmpty()) return true;
+        char last = value.charAt(value.length() - 1);
+        return isOperator(last) || last == '(';
     }
 
     /** 비밀 코드 일치: 실제 앱을 열고 계산기 화면은 백스택에서 제거한다. */

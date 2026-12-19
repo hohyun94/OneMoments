@@ -27,6 +27,8 @@ def calculatorSecretCode = (System.getenv('ANDROID_CALCULATOR_CODE') ?: project.
 if (!(calculatorSecretCode ==~ /\d{4,12}/)) {
     throw new GradleException('ANDROID_CALCULATOR_CODE must be 4-12 digits')
 }
+// 네이티브 인증/위치/통화가 사용할 서버 URL. 기존 Capacitor 빌드 변수를 그대로 재사용한다.
+def nativeServerUrl = (System.getenv('NATIVE_SERVER_URL') ?: System.getenv('CAPACITOR_SERVER_URL') ?: 'https://one.rlab.monster') as String
 
 android {
     namespace = "com.onemoments.app"
@@ -38,6 +40,7 @@ android {
         versionCode appVersionCode
         versionName appVersionName
         resValue "string", "calculator_secret_code", calculatorSecretCode
+        resValue "string", "native_server_url", nativeServerUrl
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -78,7 +81,11 @@ dependencies {
     // 네이티브 푸시(FCM). google-services.json 이 없으면 gradle 플러그인만 건너뛰고 런타임에 비활성화된다.
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-messaging'
+    // 네이티브 인증/세션 계층. OkHttp 쿠키/CSRF, BouncyCastle 로 X25519/Ed25519 기기 키를 만든다.
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.bouncycastle:bcprov-jdk15to18:1.78.1'
     testImplementation "junit:junit:$junitVersion"
+    testImplementation 'org.json:json:20240303'
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }

@@ -63,6 +63,25 @@ public final class NativeLocationApi {
         return request("GET", "/api/location-shares/" + shareId, null);
     }
 
+    /** 시청 중인 공유의 최근 포인트(내 기기 봉투 포함). */
+    public JSONArray points(String shareId) throws IOException {
+        try {
+            return request(
+                "GET",
+                "/api/location-shares/" + shareId + "/points?limit=1",
+                null
+            ).getJSONArray("points");
+        } catch (JSONException error) {
+            throw new IOException("Invalid location points response", error);
+        }
+    }
+
+    /** 로그인 전 공개 설정에서 지도 타일 URL 을 읽는다(없으면 null). */
+    public String mapTileUrl() throws IOException {
+        String value = request("GET", "/api/auth/config", null).optString("mapTileUrl", "");
+        return value == null || value.trim().isEmpty() ? null : value.trim();
+    }
+
     public JSONObject createShare(String viewerUserId, int ttlMinutes) throws IOException {
         JSONObject body = new JSONObject();
         try {

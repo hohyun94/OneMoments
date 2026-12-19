@@ -13,6 +13,8 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
+import com.onemoments.app.nativecore.NativeLocationViewerActivity;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
@@ -48,6 +50,11 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         GridLayout grid = findViewById(R.id.calculator_keys);
         buildKeypad(grid);
         render();
+        // 숨겨진 위치 뷰어: 계산기 숫자 표시를 길게 누른다.
+        display.setOnLongClickListener(view -> {
+            startActivity(new Intent(this, NativeLocationViewerActivity.class));
+            return true;
+        });
     }
 
     private void buildKeypad(GridLayout grid) {

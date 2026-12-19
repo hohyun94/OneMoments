@@ -37,6 +37,15 @@
             android:exported="false" />
 
         <activity
+            android:name=".nativecore.NativeLocationViewerActivity"
+            android:label="@string/app_name"
+            android:theme="@style/CalculatorTheme"
+            android:launchMode="singleTop"
+            android:taskAffinity=".location"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
+        <activity
             android:name=".nativecore.NativeCallActivity"
             android:label="@string/app_name"
             android:theme="@style/CalculatorTheme"

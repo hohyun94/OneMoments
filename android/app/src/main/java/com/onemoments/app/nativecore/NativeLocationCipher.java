@@ -201,6 +201,26 @@ public final class NativeLocationCipher {
         }
     }
 
+    /** 복호화된 위치 평문을 좌표 객체로 바꾼다. */
+    public static Location decodeLocation(String value) {
+        if (value == null || !value.startsWith(LOCATION_PREFIX)) {
+            throw new IllegalArgumentException("Invalid location payload");
+        }
+        try {
+            byte[] raw = Base64.getDecoder().decode(value.substring(LOCATION_PREFIX.length()));
+            JSONObject json = new JSONObject(new String(raw, StandardCharsets.UTF_8));
+            return new Location(
+                json.getDouble("lat"),
+                json.getDouble("lng"),
+                json.optDouble("accuracy", 0),
+                json.optString("at", ""),
+                json.optString("label", null)
+            );
+        } catch (Exception error) {
+            throw new IllegalArgumentException("Unable to decode location", error);
+        }
+    }
+
     private static String encodeLocation(Location location) throws Exception {
         JSONObject json = new JSONObject();
         json.put("lat", location.lat);

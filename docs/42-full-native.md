@@ -1,6 +1,6 @@
 # 완전 네이티브 전환 설계
 
-상태: 2.1에서 WebView/Capacitor 제거 완료, 순수 네이티브 위치·통화 구현. FCM 설정 파일만 대기
+상태: 2.2에서 WebView/Capacitor 제거·네이티브 위치 뷰어 완료, 순수 네이티브 위치·통화 구현. FCM 설정 파일만 대기
 
 목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
 
@@ -17,13 +17,14 @@
 Android 앱은 WebView/Capacitor 없이 동작한다.
 
 - **인증/세션**: 네이티브 OkHttp + 쿠키/CSRF, BouncyCastle X25519/Ed25519, prekey 등록
-- **위치**: 네이티브 Foreground Service가 live share 생성 → 시청자 기기 봉투로 좌표 암호화 → POST
+- **위치 송신**: 네이티브 Foreground Service가 live share 생성 → 시청자 기기 봉투로 좌표 암호화 → POST
+- **위치 수신**: osmdroid MapView + 네이티브 복호화. 계산기 숫자 표시를 길게 누르면 열린다.
 - **통화 대기**: 위치 서비스가 `/ws` WebSocket을 유지하고 `call.invite` 수신
 - **통화 미디어**: 네이티브 WebRTC 오디오, CallStyle 알림, full-screen 수락/거절, 통화 중 제어 화면
 - **FCM**: 토큰 등록/수신 코드는 있으나 `google-services.json`이 없어 비활성
 - **제거됨**: `MainActivity`, Capacitor 플러그인, WebView assets, Cordova 설정
 
-남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**, **네이티브 발신 통화**, **네이티브 위치 지도 화면**이다.
+남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**, **네이티브 발신 통화**다.
 
 ## 3. 목표 모듈 구조
 
@@ -77,7 +78,8 @@ core/
 - 수신 통화는 **full-screen 수락/거절 Activity + CallStyle 알림**을 함께 쓴다.
   통화 중에는 알림 탭으로 **통화 제어 Activity**(종료/음소거/스피커)를 연다.
 - **네이티브 발신 통화는 아직 없다.** 현재 앱은 수신 대기만 하며, 발신은 웹 클라이언트에서 한다.
-- 네이티브 위치 **지도/목록 화면은 아직 없다.** 앱은 위치를 암호화해 전송하고, 시청은 웹에서 한다.
+- 위치 뷰어는 `/api/auth/config`의 `MAP_TILE_URL`을 사용하고, 없으면 OSM 기본 타일로 대체한다.
+  지도 화면은 계산기 숫자 표시를 길게 눌러 연다.
 - FCM 토큰 등록 코드(`NativePushRegistrar`, `/api/push/native`)는 들어갔지만,
   `android/app/google-services.json` 이 없어 **FCM 이 초기화되지 않는다**.
   따라서 프로세스가 완전히 죽은 동안에는 서버가 앱을 깨울 수 없다.

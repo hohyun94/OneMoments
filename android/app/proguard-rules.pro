@@ -3,6 +3,10 @@
 -keepclassmembers class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
 
+# osmdroid 는 타일/오버레이 리플렉션을 사용한다.
+-keep class org.osmdroid.** { *; }
+-dontwarn org.osmdroid.**
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

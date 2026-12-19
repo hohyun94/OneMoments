@@ -24,7 +24,8 @@ import android.content.Context;
  * 네트워크 호출이므로 UI 스레드가 아닌 곳에서 호출한다.
  */
 public final class NativeAuthClient {
-    private static final String IDENTITY_KEY = "native.identity";
+    private static final String IDENTITY_KEY_PREFIX = "native.identity.";
+    private static final String LEGACY_IDENTITY_KEY = "native.identity";
     private static final String SESSION_KEY = "native.session";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
 
@@ -57,22 +58,23 @@ public final class NativeAuthClient {
     }
 
     public NativeIdentity currentIdentity() {
-        String json = store.get(IDENTITY_KEY);
-        if (json == null) return null;
-        try {
-            return NativeIdentity.fromJson(json);
-        } catch (RuntimeException error) {
-            return null;
+        NativeSession session = currentSession();
+        if (session != null) {
+            NativeIdentity scoped = loadIdentity(identityKey(session.username));
+            if (scoped != null) return scoped;
         }
+        return loadIdentity(LEGACY_IDENTITY_KEY);
     }
 
     public NativeSession login(String username, String password)
         throws NativeAuthException, IOException {
         String normalized = username.trim().toLowerCase(Locale.ROOT);
-        NativeIdentity identity = currentIdentity();
+        String identityStorageKey = identityKey(normalized);
+        NativeIdentity identity = loadIdentity(identityStorageKey);
         if (identity == null) {
             identity = NativeIdentity.generate();
-            store.put(IDENTITY_KEY, identity.toJson());
+            identity.username = normalized;
+            store.put(identityStorageKey, identity.toJson());
         }
         try {
             JSONObject body = new JSONObject();
@@ -99,7 +101,7 @@ public final class NativeAuthClient {
                 identity.username = normalized;
                 identity.userId = user.getString("id");
                 identity.deviceId = device.getString("id");
-                store.put(IDENTITY_KEY, identity.toJson());
+                store.put(identityStorageKey, identity.toJson());
                 NativeSession session = new NativeSession(
                     normalized,
                     identity.userId,
@@ -125,9 +127,25 @@ public final class NativeAuthClient {
 
     /** 기기 키까지 폐기한다(다음 로그인에서 새 기기로 등록). */
     public void resetDevice() {
+        NativeSession session = currentSession();
+        if (session != null) store.remove(identityKey(session.username));
+        store.remove(LEGACY_IDENTITY_KEY);
         store.remove(SESSION_KEY);
-        store.remove(IDENTITY_KEY);
         cookieJar.clear();
+    }
+
+    private NativeIdentity loadIdentity(String key) {
+        String json = store.get(key);
+        if (json == null) return null;
+        try {
+            return NativeIdentity.fromJson(json);
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
+    private String identityKey(String username) {
+        return IDENTITY_KEY_PREFIX + username.trim().toLowerCase(Locale.ROOT);
     }
 
     public String baseUrl() {

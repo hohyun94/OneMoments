@@ -500,8 +500,8 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         if (accountUsername != null) {
             StealthLoginStore.setPendingUsername(accountUsername);
         }
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.putExtra(MainActivity.EXTRA_UNLOCKED, true);
+        Intent intent = new Intent(this, NativeLoginActivity.class);
+        intent.putExtra(NativeLoginActivity.EXTRA_ACCOUNT, accountUsername);
         String pendingPath = getIntent().getStringExtra(EXTRA_PENDING_PATH);
         if (pendingPath != null) intent.putExtra("onemoments_path", pendingPath);
         startActivity(intent);

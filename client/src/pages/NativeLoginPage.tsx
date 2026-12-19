@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Spinner } from "../components/ui.tsx";
 import { ApiError } from "../lib/api.ts";
 import { BackupError } from "../lib/crypto/index.ts";
+import { returnToCalculator } from "../lib/nativeShell.ts";
 import { useSession } from "../session.tsx";
 
 /**
@@ -29,6 +30,17 @@ export function NativeLoginPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // 2번/4번 가짜 칸에 값이 있으면 인증을 시도하지 않고 계산기로 되돌아간다.
+    if (fakeName.trim() || fakeCode.trim()) {
+      setBusy(true);
+      try {
+        await returnToCalculator();
+      } catch {
+        setBusy(false);
+        setError("계산기로 돌아갈 수 없습니다. 앱을 업데이트해 주세요.");
+      }
+      return;
+    }
     if (!username.trim() || !password) {
       setError("아이디와 비밀번호를 입력해 주세요.");
       return;

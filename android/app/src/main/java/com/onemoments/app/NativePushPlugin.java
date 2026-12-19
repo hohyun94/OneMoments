@@ -77,6 +77,24 @@ public class NativePushPlugin extends Plugin {
         }
     }
 
+    /** 가짜 로그인 칸에 값이 있으면 실제 앱을 닫고 계산기 화면으로 돌아간다. */
+    @PluginMethod
+    public void returnToCalculator(PluginCall call) {
+        try {
+            Intent intent = new Intent(getContext(), CalculatorActivity.class);
+            intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK |
+                Intent.FLAG_ACTIVITY_CLEAR_TOP |
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            );
+            getContext().startActivity(intent);
+            call.resolve();
+            if (getActivity() != null) getActivity().finish();
+        } catch (Exception error) {
+            call.reject("Unable to open calculator", error);
+        }
+    }
+
     /** 외부 브라우저로 http(s) URL 을 연다(APK 다운로드 링크용). */
     @PluginMethod
     public void openExternalUrl(PluginCall call) {

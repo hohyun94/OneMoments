@@ -86,6 +86,8 @@ core/
   위치 Foreground Service 가 살아 있는 동안의 WebSocket 대기만 동작한다.
 - FCM 을 켜려면 Firebase 프로젝트의 `google-services.json` 을 `android/app/` 에 넣고
   서버의 FCM 서비스 계정 설정을 맞춘 뒤 APK 를 다시 빌드해야 한다.
+  현재 확인 결과 배포 환경에도 `FCM_SERVICE_ACCOUNT`가 없어 서버 발송 자체가 비활성이다.
+- 실제 계정 E2E 검증은 `one`/`ssuhan` 비밀번호가 필요하다.
 - 기존 1.9 로그인 사용자는 **RECORD_AUDIO 권한이 없을 수 있다.** 로그인 화면을 다시 열어
   마이크 권한을 허용해야 통화 수락이 가능하다.
 - FCM 이 없을 때 앱이 강제 종료되면 부팅/서비스 재시작 전까지 통화를 받을 수 없다.

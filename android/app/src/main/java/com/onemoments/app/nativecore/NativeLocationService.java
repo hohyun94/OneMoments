@@ -60,6 +60,7 @@ public final class NativeLocationService extends Service implements LocationList
     private volatile boolean running;
     private volatile String ringingCallId;
     private NativeCallSignaling callSignaling;
+    private String callSignalingUserId;
 
     @Override
     public void onCreate() {
@@ -99,6 +100,7 @@ public final class NativeLocationService extends Service implements LocationList
         running = false;
         NativeCallSignaling signaling = callSignaling;
         callSignaling = null;
+        callSignalingUserId = null;
         if (signaling != null) signaling.close();
         if (locationManager != null) {
             try {
@@ -311,7 +313,13 @@ public final class NativeLocationService extends Service implements LocationList
 
     /** 위치 서비스가 살아 있는 동안 통화 초대를 받는 WebSocket 을 유지한다. */
     private void startCallSignaling() {
-        if (callSignaling != null || session == null) return;
+        if (session == null) return;
+        if (callSignaling != null && session.userId.equals(callSignalingUserId)) return;
+        if (callSignaling != null) {
+            callSignaling.close();
+            callSignaling = null;
+        }
+        callSignalingUserId = session.userId;
         callSignaling = new NativeCallSignaling(this, new NativeCallSignaling.Listener() {
             @Override
             public void onOpen() {}

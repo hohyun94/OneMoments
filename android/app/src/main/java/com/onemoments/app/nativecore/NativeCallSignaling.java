@@ -49,6 +49,17 @@ public final class NativeCallSignaling {
     private volatile boolean open;
     private boolean stopped = true;
     private int retries;
+    private final Runnable heartbeat = new Runnable() {
+        @Override
+        public void run() {
+            synchronized (NativeCallSignaling.this) {
+                if (stopped || !open) return;
+                WebSocket current = socket;
+                if (current != null) current.send("{\"type\":\"ping\"}");
+            }
+            handler.postDelayed(this, 25_000L);
+        }
+    };
 
     public NativeCallSignaling(Context context, Listener listener) {
         Context appContext = context.getApplicationContext();
@@ -121,6 +132,8 @@ public final class NativeCallSignaling {
                         }
                     }
                 }
+                handler.removeCallbacks(heartbeat);
+                handler.postDelayed(heartbeat, 25_000L);
                 if (listener != null) listener.onOpen();
             }
 

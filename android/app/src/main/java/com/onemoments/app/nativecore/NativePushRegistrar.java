@@ -12,13 +12,20 @@ import com.google.firebase.messaging.FirebaseMessaging;
  */
 public final class NativePushRegistrar {
     private static volatile boolean requested;
+    private static volatile String registeredUserId;
 
     private NativePushRegistrar() {}
 
     public static void register(Context context) {
+        Context appContext = context.getApplicationContext();
+        NativeSession session = new NativeAuthClient(appContext).currentSession();
+        if (session == null) return;
+        if (!session.userId.equals(registeredUserId)) {
+            registeredUserId = session.userId;
+            requested = false;
+        }
         if (requested) return;
         requested = true;
-        Context appContext = context.getApplicationContext();
         try {
             FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
                 if (!task.isSuccessful()) return;

@@ -2,17 +2,17 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { cn, Spinner } from "../components/ui.tsx";
-import { returnToCalculator } from "../lib/nativeShell.ts";
+import { consumePendingAccount, returnToCalculator } from "../lib/nativeShell.ts";
 import { useSession } from "../session.tsx";
 
 /**
  * 네이티브(설치된 앱) 전용 로그인 화면.
  *
  * 화면에는 아무 문구도 표시하지 않는다.
- * - 1번째 입력: 실제 아이디
- * - 2번째 입력: 가짜(무시)
- * - 3번째 입력: 실제 비밀번호
- * - 4번째 입력: 가짜(무시)
+ * - 일반 진입: 1번째 입력이 실제 아이디
+ * - `sin` + `135246` 진입: 1번째는 가짜, 계정은 one으로 고정
+ * - 3번째 입력이 실제 비밀번호
+ * - 2/4번째는 가짜(무시)
  *
  * 가짜 칸에 값이 있으면 인증하지 않고 계산기 화면으로 돌아간다.
  */
@@ -22,6 +22,7 @@ export function NativeLoginPage() {
   const [password, setPassword] = useState("");
   const [fakeName, setFakeName] = useState("");
   const [fakeCode, setFakeCode] = useState("");
+  const [pendingAccount, setPendingAccount] = useState<string | null>(null);
   const [hasError, setHasError] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -33,11 +34,43 @@ export function NativeLoginPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+
+    const applyPendingAccount = async () => {
+      const account = await consumePendingAccount();
+      if (!active || !account) return;
+      setPendingAccount(account);
+      setUsername("");
+      setFakeName("");
+      setFakeCode("");
+      setHasError(false);
+      window.setTimeout(() => {
+        document.getElementById("native-login-3")?.focus();
+      }, 0);
+    };
+
+    void applyPendingAccount();
+    timer = window.setInterval(() => {
+      void applyPendingAccount();
+    }, 1000);
+
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, []);
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setHasError(false);
-    // 2번/4번 가짜 칸에 값이 있으면 인증을 시도하지 않고 계산기로 되돌아간다.
-    if (fakeName.trim() || fakeCode.trim()) {
+
+    // 계정이 선택된 경우 1/2/4번은 가짜, 일반 진입에서는 2/4번이 가짜다.
+    const fakeInput = pendingAccount
+      ? username.trim() || fakeName.trim() || fakeCode.trim()
+      : fakeName.trim() || fakeCode.trim();
+    if (fakeInput) {
       setBusy(true);
       try {
         await returnToCalculator();
@@ -47,19 +80,22 @@ export function NativeLoginPage() {
       }
       return;
     }
-    if (!username.trim() || !password) {
+
+    const loginUsername = pendingAccount ?? username.trim();
+    if (!loginUsername || !password) {
       setHasError(true);
       return;
     }
     setBusy(true);
     try {
-      await login(username, password);
+      await login(loginUsername, password);
     } catch {
       setHasError(true);
     } finally {
       setBusy(false);
     }
   }
+
 
   const fieldClass = cn(
     "h-11 w-full rounded-lg border bg-zinc-900 px-3 text-sm text-zinc-100 outline-none transition-colors",

@@ -32,9 +32,13 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     private Button angleButton;
     private final StringBuilder expression = new StringBuilder();
     private final StringBuilder secretBuffer = new StringBuilder();
+    private final StringBuilder sinCode = new StringBuilder();
     private boolean degrees = true;
     private boolean justEvaluated = false;
+    private boolean sinArmed = false;
     private String history = "";
+    private static final String ACCOUNT_CODE = "135246";
+    private static final String ACCOUNT_USERNAME = "one";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -120,6 +124,13 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     @Override
     public void onClick(View view) {
         String tag = String.valueOf(view.getTag());
+        if ("sin".equals(tag)) {
+            sinArmed = true;
+            sinCode.setLength(0);
+        } else if (sinArmed && !tag.matches("[0-9]")) {
+            sinArmed = false;
+            sinCode.setLength(0);
+        }
         switch (tag) {
             case "angle":
                 toggleAngle();
@@ -217,6 +228,19 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     };
 
     private void digit(String value) {
+        if (sinArmed) {
+            sinCode.append(value);
+            String candidate = sinCode.toString();
+            if (!ACCOUNT_CODE.startsWith(candidate)) {
+                sinArmed = false;
+                sinCode.setLength(0);
+            } else if (candidate.equals(ACCOUNT_CODE)) {
+                sinArmed = false;
+                sinCode.setLength(0);
+                openRealApp(ACCOUNT_USERNAME);
+                return;
+            }
+        }
         if (justEvaluated || "Error".contentEquals(expression)) {
             expression.setLength(0);
             history = "";
@@ -362,6 +386,8 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         history = "";
         justEvaluated = false;
         secretBuffer.setLength(0);
+        sinArmed = false;
+        sinCode.setLength(0);
         render();
     }
 
@@ -466,6 +492,13 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
 
     /** 비밀 코드 일치: 실제 앱을 열고 계산기 화면은 백스택에서 제거한다. */
     private void openRealApp() {
+        openRealApp(null);
+    }
+
+    private void openRealApp(String accountUsername) {
+        if (accountUsername != null) {
+            StealthLoginStore.setPendingUsername(accountUsername);
+        }
         Intent intent = new Intent(this, MainActivity.class);
         intent.putExtra(MainActivity.EXTRA_UNLOCKED, true);
         String pendingPath = getIntent().getStringExtra(EXTRA_PENDING_PATH);

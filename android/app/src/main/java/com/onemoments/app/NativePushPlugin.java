@@ -95,6 +95,15 @@ public class NativePushPlugin extends Plugin {
         }
     }
 
+    /** 계산기에서 선택한 계정(예: one)을 로그인 화면에 한 번만 전달한다. */
+    @PluginMethod
+    public void consumePendingAccount(PluginCall call) {
+        JSObject result = new JSObject();
+        String username = StealthLoginStore.consumePendingUsername();
+        if (username != null) result.put("username", username);
+        call.resolve(result);
+    }
+
     /** 외부 브라우저로 http(s) URL 을 연다(APK 다운로드 링크용). */
     @PluginMethod
     public void openExternalUrl(PluginCall call) {

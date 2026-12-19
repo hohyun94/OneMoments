@@ -117,6 +117,21 @@ public class NativeCoreAndroidTest {
     }
 
     @Test
+    public void launchesActiveCallScreen() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Intent intent = new Intent(context, NativeCallActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(NativeCallService.EXTRA_ACTIVE, true)
+            .putExtra(NativeCallService.EXTRA_CONVERSATION_ID, "conversation-test")
+            .putExtra(NativeCallService.EXTRA_CALL_ID, "call-test")
+            .putExtra(NativeCallService.EXTRA_MEDIA, "audio");
+        Activity activity = InstrumentationRegistry.getInstrumentation()
+            .startActivitySync(intent);
+        assertNotNull(activity);
+        activity.finish();
+    }
+
+    @Test
     public void initializesNativeWebRtcAudio() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)

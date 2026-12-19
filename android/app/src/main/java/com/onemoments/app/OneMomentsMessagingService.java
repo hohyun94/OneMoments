@@ -20,8 +20,7 @@ import java.util.Map;
 /**
  * FCM data 메시지를 로컬 알림으로 바꾼다.
  *
- * - `type:"call", kind:"incoming"`: 통화 채널(높은 중요도, 벨소리·진동)로 알림 + full-screen intent.
- *   탭하면 `MainActivity` 가 `/c/<conversationId>?call=<callId>` 로 이동해 인앱 수신 화면을 띄운다.
+ * - `type:"call", kind:"incoming"`: 네이티브 CallStyle 알림 + full-screen 수락/거절 화면.
  * - `kind:"missed"`: 부재중 알림(같은 tag 로 교체).
  * - `kind:"ended"`: 다른 기기에서 받음/종료 — 기존 통화 알림을 제거한다.
  * - `type:"message"`: 새 메시지 알림(기본 채널). 탭하면 `/c/<conversationId>` 로 이동한다.
@@ -65,7 +64,6 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
 
         Intent intent = new Intent(this, CalculatorActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        intent.putExtra(CalculatorActivity.EXTRA_PENDING_PATH, "/c/" + conversationId);
         PendingIntent pendingIntent = PendingIntent.getActivity(
             this,
             6001,

@@ -6,6 +6,7 @@
     android:keepScreenOn="true">
 
     <LinearLayout
+        android:id="@+id/native_call_incoming"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
@@ -30,6 +31,47 @@
             android:layout_marginStart="56dp"
             android:background="@drawable/native_call_button_answer"
             android:contentDescription="answer"
+            android:stateListAnimator="@null"
+            android:text="" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/native_call_active"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingBottom="72dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/native_call_mute"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginEnd="24dp"
+            android:background="@drawable/native_call_button_neutral"
+            android:contentDescription="mute"
+            android:stateListAnimator="@null"
+            android:text="" />
+
+        <Button
+            android:id="@+id/native_call_hangup"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/native_call_button_decline"
+            android:contentDescription="hangup"
+            android:stateListAnimator="@null"
+            android:text="" />
+
+        <Button
+            android:id="@+id/native_call_speaker"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginStart="24dp"
+            android:background="@drawable/native_call_button_neutral"
+            android:contentDescription="speaker"
             android:stateListAnimator="@null"
             android:text="" />
 

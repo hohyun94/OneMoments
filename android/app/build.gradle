@@ -27,7 +27,7 @@ def calculatorSecretCode = (System.getenv('ANDROID_CALCULATOR_CODE') ?: project.
 if (!(calculatorSecretCode ==~ /\d{4,12}/)) {
     throw new GradleException('ANDROID_CALCULATOR_CODE must be 4-12 digits')
 }
-// 네이티브 인증/위치/통화가 사용할 서버 URL. 기존 Capacitor 빌드 변수를 그대로 재사용한다.
+// 네이티브 인증/위치/통화가 사용할 서버 URL.
 def nativeServerUrl = (System.getenv('NATIVE_SERVER_URL') ?: System.getenv('CAPACITOR_SERVER_URL') ?: 'https://one.rlab.monster') as String
 
 android {
@@ -77,7 +77,6 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation project(':capacitor-android')
     // 네이티브 푸시(FCM). google-services.json 이 없으면 gradle 플러그인만 건너뛰고 런타임에 비활성화된다.
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-messaging'
@@ -91,8 +90,6 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }
-
-apply from: 'capacitor.build.gradle'
 
 try {
     def servicesJSON = file('google-services.json')

@@ -187,11 +187,23 @@ public final class NativeCallNotifications {
             null,
             6
         );
+        Intent activeIntent = new Intent(context, NativeCallActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(NativeCallService.EXTRA_ACTIVE, true)
+            .putExtra(NativeCallService.EXTRA_CONVERSATION_ID, conversationId)
+            .putExtra(NativeCallService.EXTRA_CALL_ID, callId)
+            .putExtra(NativeCallService.EXTRA_MEDIA, "audio");
+        PendingIntent openActive = PendingIntent.getActivity(
+            context,
+            requestCode(callId, 8),
+            activeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
         NotificationCompat.Builder builder =
             new NotificationCompat.Builder(context, CHANNEL_ONGOING)
                 .setSmallIcon(android.R.drawable.stat_sys_phone_call)
                 .setStyle(NotificationCompat.CallStyle.forOngoingCall(peer, hangup))
-                .setContentIntent(hangup)
+                .setContentIntent(openActive)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

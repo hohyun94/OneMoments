@@ -1,6 +1,6 @@
 package com.onemoments.app;
 
-/** 계산기에서 선택한 계정을 WebView 로그인 화면에 전달하는 프로세스 내 저장소. */
+/** 계산기에서 선택한 계정을 네이티브 로그인 화면에 전달하는 프로세스 내 저장소. */
 final class StealthLoginStore {
     private static String pendingUsername;
 

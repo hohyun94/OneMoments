@@ -42,6 +42,8 @@ public final class NativeCallService extends Service {
     public static final String EXTRA_CALL_ID = "callId";
     public static final String EXTRA_MEDIA = "media";
     public static final String EXTRA_FROM_DEVICE_ID = "fromDeviceId";
+    public static final String EXTRA_ACTIVE = "activeCall";
+    public static final String ACTION_FINISHED = "com.onemoments.app.call.FINISHED";
 
     private static final long CONNECT_TIMEOUT_MS = 25_000L;
     private static volatile String activeCallId;
@@ -53,6 +55,7 @@ public final class NativeCallService extends Service {
     private NativeCallSignaling signaling;
     private NativeWebRtcEngine webrtc;
     private PowerManager.WakeLock wakeLock;
+    private PowerManager.WakeLock proximityWakeLock;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
 
@@ -131,6 +134,7 @@ public final class NativeCallService extends Service {
         activeCallId = callId;
         NativeCallNotifications.cancelIncoming(this, conversationId);
         if (!startCallForeground()) {
+            if (callId.equals(activeCallId)) activeCallId = null;
             stopSelf();
             return;
         }
@@ -427,6 +431,7 @@ public final class NativeCallService extends Service {
                     if (ending) return;
                     connectedAt = System.currentTimeMillis();
                     handler.removeCallbacks(connectTimeout);
+                    acquireProximityLock();
                     updateOngoingNotification();
                 });
             }
@@ -509,9 +514,17 @@ public final class NativeCallService extends Service {
         } catch (RuntimeException ignored) {
             // 이미 서비스가 내려간 경우.
         }
+        releaseProximityLock();
         releaseWakeLock();
         releaseAudioFocus();
         if (callId != null && callId.equals(activeCallId)) activeCallId = null;
+        try {
+            sendBroadcast(
+                new Intent(ACTION_FINISHED).setPackage(getPackageName())
+            );
+        } catch (RuntimeException ignored) {
+            // 브로드캐스트 제한은 화면 정리에만 영향을 준다.
+        }
         stopSelf();
     }
 
@@ -555,6 +568,26 @@ public final class NativeCallService extends Service {
         } catch (RuntimeException ignored) {
             wakeLock = null;
         }
+    }
+
+    private void acquireProximityLock() {
+        PowerManager manager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (manager == null || proximityWakeLock != null) return;
+        try {
+            proximityWakeLock = manager.newWakeLock(
+                PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                "onemoments:voice-call-proximity"
+            );
+            proximityWakeLock.acquire();
+        } catch (RuntimeException ignored) {
+            proximityWakeLock = null;
+        }
+    }
+
+    private void releaseProximityLock() {
+        PowerManager.WakeLock current = proximityWakeLock;
+        proximityWakeLock = null;
+        if (current != null && current.isHeld()) current.release();
     }
 
     private void releaseWakeLock() {

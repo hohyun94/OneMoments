@@ -1,6 +1,6 @@
 # 완전 네이티브 전환 설계
 
-상태: 2.0에서 네이티브 통화 대기·수락/거절·WebRTC 오디오 구현, FCM 설정 파일 대기
+상태: 2.1에서 WebView/Capacitor 제거 완료, 순수 네이티브 위치·통화 구현. FCM 설정 파일만 대기
 
 목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
 
@@ -12,17 +12,18 @@
 - 계산기 셸과 계정 선택 트리거(`sin`/`cos` + 계정 코드)는 유지한다.
 - 기존 앱은 네이티브 단계가 검증될 때까지 유지하고, 마지막 단계에서 WebView/Capacitor를 제거한다.
 
-## 2. 현재 의존성
+## 2. 현재 구성 (2.1)
 
-현재 위치와 통화는 웹 코드에 묶여 있다.
+Android 앱은 WebView/Capacitor 없이 동작한다.
 
-- **인증/세션**: 쿠키 + CSRF, WebCrypto 기기 키, prekey 등록
-- **위치**: live share 생성 → 시청자 기기 봉투로 좌표 암호화 → POST
-- **통화**: WebSocket 시그널링 + WebRTC + 웹 CallOverlay
-- **FCM**: 네이티브 `OneMomentsMessagingService`가 알림/벨을 담당하지만 수락/연결은 웹 CallProvider가 담당
-- **백그라운드 위치**: 웹이 `BackgroundGeolocation` 플러그인을 호출해야 시작됨
+- **인증/세션**: 네이티브 OkHttp + 쿠키/CSRF, BouncyCastle X25519/Ed25519, prekey 등록
+- **위치**: 네이티브 Foreground Service가 live share 생성 → 시청자 기기 봉투로 좌표 암호화 → POST
+- **통화 대기**: 위치 서비스가 `/ws` WebSocket을 유지하고 `call.invite` 수신
+- **통화 미디어**: 네이티브 WebRTC 오디오, CallStyle 알림, full-screen 수락/거절, 통화 중 제어 화면
+- **FCM**: 토큰 등록/수신 코드는 있으나 `google-services.json`이 없어 비활성
+- **제거됨**: `MainActivity`, Capacitor 플러그인, WebView assets, Cordova 설정
 
-따라서 "채팅 화면 제거"만으로는 위치·통화가 유지되지 않는다. 인증, E2E 키, 위치 암호화, 통화 시그널링/미디어를 네이티브로 옮겨야 한다.
+남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**, **네이티브 발신 통화**, **네이티브 위치 지도 화면**이다.
 
 ## 3. 목표 모듈 구조
 
@@ -67,13 +68,16 @@ core/
 2. `CallStyle` 수신 알림과 **루프 벨소리·진동**을 표시한다. 알림 문구에는 계정/대화 정보를 넣지 않는다.
 3. `받기` → `NativeCallService`(microphone FGS) 시작 → `call.accept` 전송 → 네이티브 WebRTC 오디오.
 4. 상대 웹 클라이언트의 offer 에 answer/ICE 를 보내고, 오디오 포커스·수화부/스피커·음소거를 처리한다.
-5. `거절`/`종료` 는 `call.decline`/`call.end` 로 서버 call log 에 기록한다. 알림 스와이프도 거절로 처리한다.
-6. 통화가 끝나면 통화 서비스만 종료되고 위치 공유 서비스는 계속 유지된다.
+5. 통화 중 알림을 탭하면 **통화 제어 화면**(종료/음소거/스피커)이 열린다. 근접 센서로 화면을 끈다.
+6. `거절`/`종료` 는 `call.decline`/`call.end` 로 서버 call log 에 기록한다. 알림 스와이프도 거절로 처리한다.
+7. 통화가 끝나면 통화 서비스와 제어 화면만 종료되고 위치 공유 서비스는 계속 유지된다.
 
 ### 2.0 제약
 
 - 수신 통화는 **full-screen 수락/거절 Activity + CallStyle 알림**을 함께 쓴다.
-  통화 중 UI 는 알림의 종료/음소거/스피커 액션이며, 별도 통화 중 Activity 는 아직 없다.
+  통화 중에는 알림 탭으로 **통화 제어 Activity**(종료/음소거/스피커)를 연다.
+- **네이티브 발신 통화는 아직 없다.** 현재 앱은 수신 대기만 하며, 발신은 웹 클라이언트에서 한다.
+- 네이티브 위치 **지도/목록 화면은 아직 없다.** 앱은 위치를 암호화해 전송하고, 시청은 웹에서 한다.
 - FCM 토큰 등록 코드(`NativePushRegistrar`, `/api/push/native`)는 들어갔지만,
   `android/app/google-services.json` 이 없어 **FCM 이 초기화되지 않는다**.
   따라서 프로세스가 완전히 죽은 동안에는 서버가 앱을 깨울 수 없다.
@@ -105,7 +109,7 @@ core/
 1. **네이티브 인증/세션/키 저장** (기존 앱 유지, 새 `core` 패키지)
 2. **네이티브 위치 서비스** + 자동 공유/갱신 + E2E 암호화
 3. **네이티브 통화 시그널링/FCM/CallStyle** + WebRTC 오디오 — 2.0 구현(FCM 설정 파일만 대기)
-4. **WebView/Capacitor/채팅 제거** + 부팅/배터리/권한 마감
+4. **WebView/Capacitor/채팅 제거** + 부팅/배터리/권한 마감 — 2.1 완료
 5. **E2E/통화/백그라운드 회귀 테스트**
 
 예상: 인증 3~5일, 암호화 이식 1~2주, 위치 1주, 통화 2~4주, 정리/테스트 1~2주(개인 개발 기준 대략).

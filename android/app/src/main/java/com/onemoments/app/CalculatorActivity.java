@@ -25,8 +25,6 @@ import java.util.Locale;
  * - 계산기는 실제로 동작해야 자연스러우므로 식 전체를 평가한다.
  */
 public class CalculatorActivity extends AppCompatActivity implements View.OnClickListener {
-    public static final String EXTRA_PENDING_PATH = "onemoments_pending_path";
-
     private TextView display;
     private TextView expressionView;
     private Button angleButton;
@@ -502,8 +500,6 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         }
         Intent intent = new Intent(this, NativeLoginActivity.class);
         intent.putExtra(NativeLoginActivity.EXTRA_ACCOUNT, accountUsername);
-        String pendingPath = getIntent().getStringExtra(EXTRA_PENDING_PATH);
-        if (pendingPath != null) intent.putExtra("onemoments_path", pendingPath);
         startActivity(intent);
         finish();
     }

@@ -391,7 +391,7 @@ export function ConversationSidebar({
           <Smartphone className="h-4 w-4" aria-hidden />
           {t("nav.devices")}
         </Button>
-        <AndroidAppMenuItem />
+        {isAdmin ? <AndroidAppMenuItem /> : null}
         <div className="flex items-center justify-between gap-2 px-1 py-2">
           <span className="text-xs text-zinc-500">{t("nav.language")}</span>
           <LanguageToggle />

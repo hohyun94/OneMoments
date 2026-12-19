@@ -637,7 +637,7 @@ export function DevicesPage() {
           </p>
         </Card>
 
-        <AndroidAppDownloadCard />
+        {session?.user.isAdmin ? <AndroidAppDownloadCard /> : null}
 
         <Card className="p-5">
           <div className="flex items-start justify-between gap-3">

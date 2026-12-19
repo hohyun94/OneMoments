@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="calculator_background">#101418</color>
+    <color name="calculator_key">#2A3138</color>
+    <color name="calculator_key_text">#F5F5F5</color>
+    <color name="calculator_action">#AEB6BD</color>
+    <color name="calculator_action_text">#111111</color>
+    <color name="calculator_operator">#FF7043</color>
+    <color name="calculator_operator_text">#111111</color>
+    <color name="calculator_display_text">#F5F5F5</color>
+</resources>

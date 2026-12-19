@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 계산기 본체 -->
+    <path
+        android:fillColor="#ECEFF1"
+        android:pathData="M30,18h48v72h-48z" />
+    <!-- 표시창 -->
+    <path
+        android:fillColor="#263238"
+        android:pathData="M38,26h32v14h-32z" />
+    <!-- 키 -->
+    <path
+        android:fillColor="#90A4AE"
+        android:pathData="M38,48h8v8h-8zM50,48h8v8h-8zM62,48h8v8h-8zM38,60h8v8h-8zM50,60h8v8h-8zM62,60h8v8h-8zM38,72h8v8h-8zM50,72h8v8h-8z" />
+    <!-- 강조 키 -->
+    <path
+        android:fillColor="#FF7043"
+        android:pathData="M62,72h8v8h-8z" />
+</vector>

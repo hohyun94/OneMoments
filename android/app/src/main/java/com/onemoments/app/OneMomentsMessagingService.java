@@ -51,14 +51,15 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
         String conversationId = data.get("conversationId");
         if (conversationId == null || conversationId.isEmpty()) return;
         String tag = data.getOrDefault("tag", "onemoments-message-" + conversationId);
-        String title = data.getOrDefault("title", "OneMoments");
-        String body = data.getOrDefault("body", "새 메시지가 도착했습니다.");
+        // 위장 앱: 알림에도 제품명을 노출하지 않는다.
+        String title = getString(R.string.app_name);
+        String body = "새 알림이 도착했습니다.";
 
         ensureMessageChannel();
 
-        Intent intent = new Intent(this, MainActivity.class);
+        Intent intent = new Intent(this, CalculatorActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        intent.putExtra("onemoments_path", "/c/" + conversationId);
+        intent.putExtra(CalculatorActivity.EXTRA_PENDING_PATH, "/c/" + conversationId);
         PendingIntent pendingIntent = PendingIntent.getActivity(
             this,
             6001,
@@ -102,20 +103,20 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
             return;
         }
 
-        String title = data.getOrDefault("title", "OneMoments");
-        String body = data.getOrDefault("body", "통화 알림");
+        boolean incoming = "incoming".equals(kind);
+        String title = getString(R.string.app_name);
+        String body = incoming ? "수신 알림" : "부재중 알림";
         String conversationId = data.get("conversationId");
         String callId = data.get("callId");
-        boolean incoming = "incoming".equals(kind);
 
         ensureCallChannel();
 
-        Intent intent = new Intent(this, MainActivity.class);
+        Intent intent = new Intent(this, CalculatorActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (conversationId != null) {
             String path = "/c/" + conversationId;
             if (callId != null) path += "?call=" + callId;
-            intent.putExtra("onemoments_path", path);
+            intent.putExtra(CalculatorActivity.EXTRA_PENDING_PATH, path);
         }
         PendingIntent pendingIntent = PendingIntent.getActivity(
             this,

@@ -10,7 +10,6 @@ import {
   type AndroidLatestRelease,
 } from "../lib/appUpdate.ts";
 import { Button, Card } from "./ui.tsx";
-
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
   const megabytes = bytes / (1024 * 1024);
@@ -75,34 +74,6 @@ export function AndroidAppDownloadCard() {
         SHA-256 {latest.sha256}
       </p>
     </Card>
-  );
-}
-
-/**
- * 로그인 화면 하단의 "Android 앱 설치" 링크.
- * 계정이 없거나 로그인 전인 사용자도 APK를 받을 수 있게 한다.
- */
-export function AndroidAppFooterLink() {
-  const { t } = useI18n();
-  const { data: latest } = useAndroidLatest();
-
-  if (!latest || isNativeAppShell()) return null;
-
-  return (
-    <div className="mt-4 flex justify-center">
-      <button
-        type="button"
-        onClick={() =>
-          void openAndroidDownload(
-            resolveAndroidDownloadUrl(latest.url, window.location.origin),
-          )
-        }
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-600 hover:underline"
-      >
-        <Download className="h-3.5 w-3.5" aria-hidden />
-        {t("nav.androidApp")} · v{latest.versionName}
-      </button>
-    </div>
   );
 }
 

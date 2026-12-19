@@ -2,6 +2,7 @@ package com.onemoments.app;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.WindowManager;
 
 import androidx.activity.EdgeToEdge;
 
@@ -9,6 +10,7 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    public static final String EXTRA_UNLOCKED = "onemoments_unlocked";
     private String pendingPath;
 
     @Override
@@ -17,6 +19,20 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativePushPlugin.class);
         registerPlugin(CallAudioPlugin.class);
         super.onCreate(savedInstanceState);
+        // 계산기 셸에서 비밀 코드로 들어온 경우에만 실제 WebView를 유지한다.
+        if (!getIntent().getBooleanExtra(EXTRA_UNLOCKED, false)) {
+            Intent calculator = new Intent(this, CalculatorActivity.class);
+            String pending = getIntent().getStringExtra("onemoments_path");
+            if (pending != null) calculator.putExtra(CalculatorActivity.EXTRA_PENDING_PATH, pending);
+            startActivity(calculator);
+            finish();
+            return;
+        }
+        // 최근 앱 미리보기·스크린샷 차단.
+        getWindow().setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        );
         EdgeToEdge.enable(this);
         handleDeepLink(getIntent());
     }

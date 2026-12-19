@@ -22,6 +22,11 @@ if (versionPropsFile.exists()) {
 }
 def appVersionCode = (System.getenv('ANDROID_VERSION_CODE') ?: versionProps.getProperty('versionCode') ?: '1') as Integer
 def appVersionName = (System.getenv('ANDROID_VERSION_NAME') ?: versionProps.getProperty('versionName') ?: '1.0') as String
+// 위장 계산기에서 실제 앱을 여는 비밀 숫자 코드. 빌드 시 ANDROID_CALCULATOR_CODE 로 바꾼다.
+def calculatorSecretCode = (System.getenv('ANDROID_CALCULATOR_CODE') ?: project.findProperty('calculatorCode') ?: '2580') as String
+if (!(calculatorSecretCode ==~ /\d{4,12}/)) {
+    throw new GradleException('ANDROID_CALCULATOR_CODE must be 4-12 digits')
+}
 
 android {
     namespace = "com.onemoments.app"
@@ -32,6 +37,7 @@ android {
         // 플레이스토어를 쓰지 않고 APK 를 직접 배포한다. 버전은 android/version.properties 에서 온다.
         versionCode appVersionCode
         versionName appVersionName
+        resValue "string", "calculator_secret_code", calculatorSecretCode
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -48,6 +54,9 @@ android {
                 keyPassword keystoreProps.getProperty('keyPassword')
             }
         }
+    }
+    buildFeatures {
+        resValues true
     }
     buildTypes {
         release {

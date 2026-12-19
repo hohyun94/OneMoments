@@ -16,7 +16,7 @@ const cleartext = Boolean(serverUrl && serverUrl.startsWith("http://"));
 
 const config: CapacitorConfig = {
   appId: "com.onemoments.app",
-  appName: "OneMoments",
+  appName: "계산기",
   webDir: "client/dist",
   ...(serverUrl
     ? {

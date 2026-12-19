@@ -1,6 +1,7 @@
 # 완전 네이티브 전환 설계
 
-상태: 설계 확정, 단계적 구현 대기  
+상태: 2.0에서 네이티브 통화 대기·수락/거절·WebRTC 오디오 구현, FCM 설정 파일 대기
+
 목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
 
 ## 1. 확정 사항
@@ -60,14 +61,28 @@ core/
 6. 네트워크/세션 실패는 지수 백오프로 재시도한다.
 7. 서비스 알림은 중립 문구로 유지한다(Android 필수).
 
-## 6. 통화 흐름
+## 6. 통화 흐름 (2.0 구현)
 
-1. FCM `call/incoming` 수신 또는 WebSocket 초대 수신.
-2. `CallStyle` 알림/벨소리/진동 표시(잠금 화면 포함).
-3. 수락 시 네이티브 WebRTC 오디오 세션 시작.
-4. 거절/부재중은 서버 시그널링과 call log에 기록.
-5. 오디오 포커스, 블루투스/유선/수화부, 화면 꺼짐을 처리한다.
-6. 통화 종료 시 서비스는 위치 공유 상태를 유지한다.
+1. 위치 Foreground Service 가 세션 쿠키로 `/ws` WebSocket 을 유지하고 `call.invite` 를 받는다.
+2. `CallStyle` 수신 알림과 **루프 벨소리·진동**을 표시한다. 알림 문구에는 계정/대화 정보를 넣지 않는다.
+3. `받기` → `NativeCallService`(microphone FGS) 시작 → `call.accept` 전송 → 네이티브 WebRTC 오디오.
+4. 상대 웹 클라이언트의 offer 에 answer/ICE 를 보내고, 오디오 포커스·수화부/스피커·음소거를 처리한다.
+5. `거절`/`종료` 는 `call.decline`/`call.end` 로 서버 call log 에 기록한다. 알림 스와이프도 거절로 처리한다.
+6. 통화가 끝나면 통화 서비스만 종료되고 위치 공유 서비스는 계속 유지된다.
+
+### 2.0 제약
+
+- 수신 통화는 **full-screen 수락/거절 Activity + CallStyle 알림**을 함께 쓴다.
+  통화 중 UI 는 알림의 종료/음소거/스피커 액션이며, 별도 통화 중 Activity 는 아직 없다.
+- FCM 토큰 등록 코드(`NativePushRegistrar`, `/api/push/native`)는 들어갔지만,
+  `android/app/google-services.json` 이 없어 **FCM 이 초기화되지 않는다**.
+  따라서 프로세스가 완전히 죽은 동안에는 서버가 앱을 깨울 수 없다.
+  위치 Foreground Service 가 살아 있는 동안의 WebSocket 대기만 동작한다.
+- FCM 을 켜려면 Firebase 프로젝트의 `google-services.json` 을 `android/app/` 에 넣고
+  서버의 FCM 서비스 계정 설정을 맞춘 뒤 APK 를 다시 빌드해야 한다.
+- 기존 1.9 로그인 사용자는 **RECORD_AUDIO 권한이 없을 수 있다.** 로그인 화면을 다시 열어
+  마이크 권한을 허용해야 통화 수락이 가능하다.
+- FCM 이 없을 때 앱이 강제 종료되면 부팅/서비스 재시작 전까지 통화를 받을 수 없다.
 
 ## 7. Android 제약
 
@@ -89,7 +104,7 @@ core/
 
 1. **네이티브 인증/세션/키 저장** (기존 앱 유지, 새 `core` 패키지)
 2. **네이티브 위치 서비스** + 자동 공유/갱신 + E2E 암호화
-3. **네이티브 통화 시그널링/FCM/CallStyle** + WebRTC 오디오
+3. **네이티브 통화 시그널링/FCM/CallStyle** + WebRTC 오디오 — 2.0 구현(FCM 설정 파일만 대기)
 4. **WebView/Capacitor/채팅 제거** + 부팅/배터리/권한 마감
 5. **E2E/통화/백그라운드 회귀 테스트**
 

@@ -37,6 +37,17 @@
             android:exported="false" />
 
         <activity
+            android:name=".nativecore.NativeCallActivity"
+            android:label="@string/app_name"
+            android:theme="@style/CalculatorTheme"
+            android:launchMode="singleTop"
+            android:taskAffinity=".call"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:exported="false" />
+
+        <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
@@ -71,6 +82,12 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- 네이티브 음성 통화. 수락/거절 알림 액션에서만 시작한다. -->
+        <service
+            android:name=".nativecore.NativeCallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <receiver
             android:name=".nativecore.NativeBootReceiver"
             android:exported="true">
@@ -102,7 +119,10 @@
     <!-- 네이티브 위치 공유 Foreground Service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!--
       FCM 알림(통화·새 메시지)을 로컬 알림으로 바꾼다.

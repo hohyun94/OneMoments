@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:keepScreenOn="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingBottom="72dp">
+
+        <Button
+            android:id="@+id/native_call_decline"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:layout_marginEnd="56dp"
+            android:background="@drawable/native_call_button_decline"
+            android:contentDescription="decline"
+            android:stateListAnimator="@null"
+            android:text="" />
+
+        <Button
+            android:id="@+id/native_call_answer"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:layout_marginStart="56dp"
+            android:background="@drawable/native_call_button_answer"
+            android:contentDescription="answer"
+            android:stateListAnimator="@null"
+            android:text="" />
+
+    </LinearLayout>
+
+</FrameLayout>

@@ -1,17 +1,27 @@
 package com.onemoments.app.nativecore;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.Manifest;
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 
+import androidx.core.content.ContextCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.util.Collections;
 import java.util.UUID;
 
 @RunWith(AndroidJUnit4.class)
@@ -39,5 +49,106 @@ public class NativeCoreAndroidTest {
         assertEquals("value-123", store.get(key));
         store.remove(key);
         assertNull(store.get(key));
+    }
+
+    @Test
+    public void buildsCallStyleNotification() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Notification notification = NativeCallNotifications.buildOngoing(
+            context,
+            "conversation-test",
+            "call-test",
+            false,
+            false,
+            0
+        );
+        assertNotNull(notification);
+        assertEquals(Notification.CATEGORY_CALL, notification.category);
+    }
+
+    @Test
+    public void showsIncomingCallNotification() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        if (Build.VERSION.SDK_INT >= 33
+            && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) {
+            InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation()
+                .grantRuntimePermission(
+                    context.getPackageName(),
+                    Manifest.permission.POST_NOTIFICATIONS
+                );
+        }
+        NativeCallNotifications.showIncoming(
+            context,
+            "conversation-test",
+            "call-test",
+            "audio",
+            null
+        );
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        boolean found = false;
+        if (manager != null) {
+            for (android.service.notification.StatusBarNotification item
+                : manager.getActiveNotifications()) {
+                if (item.getId() == 7201) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        NativeCallNotifications.cancelIncoming(context, "conversation-test");
+        NativeCallRinger.stop();
+        assertTrue(found);
+    }
+
+    @Test
+    public void launchesIncomingCallScreen() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Intent intent = new Intent(context, NativeCallActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(NativeCallService.EXTRA_CONVERSATION_ID, "conversation-test")
+            .putExtra(NativeCallService.EXTRA_CALL_ID, "call-test")
+            .putExtra(NativeCallService.EXTRA_MEDIA, "audio");
+        Activity activity = InstrumentationRegistry.getInstrumentation()
+            .startActivitySync(intent);
+        assertNotNull(activity);
+        activity.finish();
+    }
+
+    @Test
+    public void initializesNativeWebRtcAudio() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED) {
+            InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation()
+                .grantRuntimePermission(
+                    context.getPackageName(),
+                    Manifest.permission.RECORD_AUDIO
+                );
+        }
+        NativeWebRtcEngine engine = new NativeWebRtcEngine(
+            context,
+            new NativeWebRtcEngine.Listener() {
+                @Override
+                public void onAnswer(String sdp) {}
+
+                @Override
+                public void onIceCandidate(String candidate, String sdpMid, int sdpMLineIndex) {}
+
+                @Override
+                public void onConnected() {}
+
+                @Override
+                public void onDisconnected() {}
+
+                @Override
+                public void onFailed() {}
+            }
+        );
+        assertTrue(engine.start(Collections.emptyList()));
+        assertTrue(engine.isReady());
+        engine.close();
     }
 }

@@ -35,6 +35,12 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
     private static final int MESSAGE_NOTIFICATION_ID = 7102;
 
     @Override
+    public void onNewToken(String token) {
+        super.onNewToken(token);
+        com.onemoments.app.nativecore.NativePushRegistrar.registerToken(this, token);
+    }
+
+    @Override
     public void onMessageReceived(RemoteMessage message) {
         Map<String, String> data = message.getData();
         String type = data.get("type");
@@ -96,28 +102,39 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
     private void handleCall(Map<String, String> data) {
         String kind = data.get("kind");
         String tag = data.getOrDefault("tag", "onemoments-call");
+        String conversationId = data.get("conversationId");
+        String callId = data.get("callId");
         NotificationManagerCompat manager = NotificationManagerCompat.from(this);
 
-        if ("ended".equals(kind)) {
-            manager.cancel(tag, CALL_NOTIFICATION_ID);
+        if ("incoming".equals(kind) && conversationId != null && callId != null) {
+            com.onemoments.app.nativecore.NativeCallNotifications.showIncoming(
+                this,
+                conversationId,
+                callId,
+                data.getOrDefault("media", "audio"),
+                data.get("fromDeviceId")
+            );
             return;
         }
 
-        boolean incoming = "incoming".equals(kind);
+        if ("ended".equals(kind)) {
+            manager.cancel(tag, CALL_NOTIFICATION_ID);
+            if (conversationId != null) {
+                com.onemoments.app.nativecore.NativeCallNotifications.cancelIncoming(
+                    this,
+                    conversationId
+                );
+            }
+            return;
+        }
+
         String title = getString(R.string.app_name);
-        String body = incoming ? "수신 알림" : "부재중 알림";
-        String conversationId = data.get("conversationId");
-        String callId = data.get("callId");
+        String body = "부재중 알림";
 
         ensureCallChannel();
 
         Intent intent = new Intent(this, CalculatorActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (conversationId != null) {
-            String path = "/c/" + conversationId;
-            if (callId != null) path += "?call=" + callId;
-            intent.putExtra(CalculatorActivity.EXTRA_PENDING_PATH, path);
-        }
         PendingIntent pendingIntent = PendingIntent.getActivity(
             this,
             0,
@@ -134,12 +151,6 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent);
-        if (incoming) {
-            builder
-                .setFullScreenIntent(pendingIntent, true)
-                .setOngoing(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
-        }
         try {
             manager.notify(tag, CALL_NOTIFICATION_ID, builder.build());
         } catch (SecurityException ignored) {

@@ -132,6 +132,10 @@ public final class NativeLoginActivity extends AppCompatActivity {
             != PackageManager.PERMISSION_GRANTED) {
             missing.add(Manifest.permission.POST_NOTIFICATIONS);
         }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.RECORD_AUDIO);
+        }
         if (!missing.isEmpty()) {
             ActivityCompat.requestPermissions(
                 this,

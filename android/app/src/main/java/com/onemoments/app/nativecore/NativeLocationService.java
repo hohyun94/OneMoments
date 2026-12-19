@@ -58,6 +58,8 @@ public final class NativeLocationService extends Service implements LocationList
     private volatile long lastPushAt;
     private volatile Location lastLocation;
     private volatile boolean running;
+    private volatile String ringingCallId;
+    private NativeCallSignaling callSignaling;
 
     @Override
     public void onCreate() {
@@ -83,6 +85,8 @@ public final class NativeLocationService extends Service implements LocationList
             stopSelf();
             return START_NOT_STICKY;
         }
+        NativePushRegistrar.register(this);
+        startCallSignaling();
         if (!running) {
             running = true;
             startLocationUpdates();
@@ -93,6 +97,9 @@ public final class NativeLocationService extends Service implements LocationList
     @Override
     public void onDestroy() {
         running = false;
+        NativeCallSignaling signaling = callSignaling;
+        callSignaling = null;
+        if (signaling != null) signaling.close();
         if (locationManager != null) {
             try {
                 locationManager.removeUpdates(this);
@@ -301,5 +308,59 @@ public final class NativeLocationService extends Service implements LocationList
         channel.setSound(null, null);
         manager.createNotificationChannel(channel);
     }
+
+    /** 위치 서비스가 살아 있는 동안 통화 초대를 받는 WebSocket 을 유지한다. */
+    private void startCallSignaling() {
+        if (callSignaling != null || session == null) return;
+        callSignaling = new NativeCallSignaling(this, new NativeCallSignaling.Listener() {
+            @Override
+            public void onOpen() {}
+
+            @Override
+            public void onFrame(org.json.JSONObject frame) {
+                handleCallFrame(frame);
+            }
+
+            @Override
+            public void onClosed() {}
+        });
+        callSignaling.connect();
+    }
+
+    private void handleCallFrame(org.json.JSONObject frame) {
+        String type = frame.optString("type");
+        String incomingCall = frame.optString("callId", null);
+        String conversation = frame.optString("conversationId", null);
+        if (incomingCall == null || incomingCall.isEmpty()) return;
+
+        if ("call.invite".equals(type)) {
+            String fromUser = frame.optString("fromUserId", null);
+            if (session != null && fromUser != null && fromUser.equals(session.userId)) {
+                return;
+            }
+            if (NativeCallService.hasActive()) return;
+            if (incomingCall.equals(ringingCallId)) return;
+            ringingCallId = incomingCall;
+            NativeCallNotifications.showIncoming(
+                this,
+                conversation,
+                incomingCall,
+                frame.optString("media", "audio"),
+                frame.optString("fromDeviceId", null)
+            );
+            return;
+        }
+
+        if ("call.cancelled".equals(type)
+            || "call.ended".equals(type)
+            || "call.declined".equals(type)
+            || "call.accepted".equals(type)) {
+            if (incomingCall.equals(ringingCallId)) {
+                NativeCallNotifications.cancelIncoming(this, conversation);
+                ringingCallId = null;
+            }
+        }
+    }
+
 }
 

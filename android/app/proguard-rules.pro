@@ -1,3 +1,8 @@
+# WebRTC 는 JNI/리플렉션으로 클래스와 메서드를 찾으므로 이름을 유지한다.
+-keep class org.webrtc.** { *; }
+-keepclassmembers class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

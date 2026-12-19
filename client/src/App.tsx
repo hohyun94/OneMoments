@@ -3,7 +3,9 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { Button, Card, Spinner } from "./components/ui.tsx";
+import { isNativeAppShell } from "./lib/appUpdate.ts";
 import { AuthPage } from "./pages/AuthPage.tsx";
+import { NativeLoginPage } from "./pages/NativeLoginPage.tsx";
 import { OAuthLanding } from "./pages/OAuthLanding.tsx";
 import { ChatPage } from "./pages/ChatPage.tsx";
 import { DevicesPage } from "./pages/DevicesPage.tsx";
@@ -80,7 +82,10 @@ function MissingKeys() {
 function Guard({ children }: { children: ReactNode }) {
   const { status } = useSession();
   if (status === "loading") return <Splash />;
-  if (status === "anonymous") return <AuthPage />;
+  if (status === "anonymous") {
+    // 설치된 앱에서는 OneMoments 로그인 화면 대신 브랜드 없는 4칸 로그인만 보여준다.
+    return isNativeAppShell() ? <NativeLoginPage /> : <AuthPage />;
+  }
   if (status === "missing-keys") return <MissingKeys />;
   return <>{children}</>;
 }

@@ -329,6 +329,7 @@ public final class NativeLocationService extends Service implements LocationList
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(getString(R.string.native_sync_title))
             .setContentText(getString(R.string.native_sync_active))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setSilent(true)

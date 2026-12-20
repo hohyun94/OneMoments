@@ -56,6 +56,48 @@ describe("admin console", () => {
     expect(anonymous.status).toBe(401);
   });
 
+  it("automatically includes admins as viewers of new location shares", async () => {
+    const adminClient = new TestClient(ctx.baseUrl);
+    const admin = await adminClient.register(adminUsername, createIdentity(), {
+      password: adminPassword,
+    });
+    expect(admin.status).toBe(201);
+    expect(admin.body.user.isAdmin).toBe(true);
+
+    const alice = await registerAccount("alice");
+    const bob = await registerAccount("bob");
+    const conversation = await alice.client.request("POST", "/api/conversations", {
+      body: { peerUserId: bob.userId },
+    });
+    expect(conversation.status).toBe(201);
+
+    const created = await alice.client.request("POST", "/api/location-shares", {
+      body: { viewerUserIds: [bob.userId], ttlMinutes: 60 },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.viewerUserIds).toContain(admin.body.user.id);
+    expect(created.body.viewerUserIds).toContain(bob.userId);
+
+    const adminShares = await adminClient.request("GET", "/api/location-shares");
+    expect(adminShares.status).toBe(200);
+    const share = adminShares.body.shares.find(
+      (item: { id: string }) => item.id === created.body.shareId,
+    );
+    expect(share).toBeTruthy();
+    expect(share.ownerUsername).toBe(alice.username);
+    expect(share.viewerCount).toBe(2);
+
+    const detail = await adminClient.request(
+      "GET",
+      `/api/location-shares/${created.body.shareId}`,
+    );
+    expect(detail.status).toBe(200);
+    expect(detail.body.isOwner).toBe(false);
+    expect(detail.body.viewers.map((item: { username: string }) => item.username)).toContain(
+      adminUsername,
+    );
+  });
+
   it("returns aggregate and per-user metadata without secrets", async () => {
     const adminClient = new TestClient(ctx.baseUrl);
     const registered = await adminClient.register(adminUsername, createIdentity(), {

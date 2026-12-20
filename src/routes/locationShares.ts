@@ -50,7 +50,7 @@ export function createLocationSharesRouter(db: Database, config: Config): Router
     asyncHandler(async (req, res) => {
       const auth = getAuth(req);
       const body = createLocationShareBodySchema.parse(req.body);
-      const created = await createLocationShare(db, {
+      const created = await createLocationShare(db, config, {
         ownerUserId: auth.userId,
         viewerUserIds: body.viewerUserIds,
         ttlMinutes: body.ttlMinutes,

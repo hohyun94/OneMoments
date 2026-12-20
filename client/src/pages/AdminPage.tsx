@@ -28,6 +28,7 @@ const TABS = [
   { id: "decoy", label: "admin.tab.decoy" },
   { id: "invites", label: "admin.tab.invites" },
   { id: "requests", label: "admin.tab.requests" },
+  { id: "location", label: "admin.tab.location" },
   { id: "audit", label: "admin.tab.audit" },
 ] as const;
 
@@ -90,6 +91,18 @@ function Stat({
       <p className="text-xs font-medium text-zinc-500">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-zinc-900">{value}</p>
       {hint ? <p className="mt-1 text-xs text-zinc-400">{hint}</p> : null}
+    </Card>
+  );
+}
+
+function AdminLocationPanel() {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  return (
+    <Card className="space-y-3 p-5">
+      <h2 className="text-sm font-semibold text-zinc-900">{t("admin.locationTitle")}</h2>
+      <p className="text-sm leading-relaxed text-zinc-500">{t("admin.locationNote")}</p>
+      <Button onClick={() => navigate("/live")}>{t("admin.locationOpen")}</Button>
     </Card>
   );
 }
@@ -168,6 +181,7 @@ export function AdminPage() {
         {tab === "decoy" ? <AdminDecoyPanel /> : null}
       {tab === "invites" ? <AdminSignupInvitesPanel /> : null}
       {tab === "requests" ? <AdminSignupRequestsPanel /> : null}
+        {tab === "location" ? <AdminLocationPanel /> : null}
         {tab === "audit" ? <AuditTab /> : null}
       </main>
     </div>

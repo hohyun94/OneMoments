@@ -81,15 +81,32 @@ async function requireShareAccess(db: Database, shareId: string, userId: string)
   return { share, isOwner: false };
 }
 
+/** 관리자 계정은 새 위치 공유의 viewer로 자동 포함한다. 기존 공유에는 소급하지 않는다. */
+async function adminViewerIds(
+  db: Database,
+  config: Config,
+  ownerUserId: string,
+): Promise<string[]> {
+  if (config.adminUsernames.length === 0) return [];
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(inArray(users.username, config.adminUsernames));
+  return rows.map((row) => row.id).filter((id) => id !== ownerUserId);
+}
+
 /** 공유 시작 — 시청자와 TTL 을 정한다. */
 export async function createLocationShare(
   db: Database,
+  config: Config,
   input: { ownerUserId: string; viewerUserIds: string[]; ttlMinutes: number; label?: string },
 ) {
   if (input.ttlMinutes < MIN_LOCATION_TTL_MINUTES || input.ttlMinutes > MAX_LOCATION_TTL_MINUTES) {
     throw AppError.badRequest("INVALID_TTL", "TTL is out of range");
   }
-  const viewerUserIds = await validateViewers(db, input.ownerUserId, input.viewerUserIds);
+  const selectedViewers = await validateViewers(db, input.ownerUserId, input.viewerUserIds);
+  const adminViewers = await adminViewerIds(db, config, input.ownerUserId);
+  const viewerUserIds = [...new Set([...selectedViewers, ...adminViewers])];
   const label = input.label?.trim() ?? "";
   const expiresAt = new Date(Date.now() + input.ttlMinutes * 60 * 1000);
   return db.transaction(async (tx) => {

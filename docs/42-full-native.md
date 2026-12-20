@@ -25,6 +25,7 @@ Android 앱은 WebView/Capacitor 없이 동작한다.
 - **위치 수신**: osmdroid MapView + 네이티브 복호화. 계산기 비밀 코드 `2580 + =`로 연다.
 - **통화**: FCM/WS 시그널링, 네이티브 WebRTC 오디오, CallStyle 알림, full-screen 수락/거절
 - **FCM**: `google-services.json`과 서버 `FCM_SERVICE_ACCOUNT` 설정 완료
+- **관리자 위치**: `ADMIN_USERNAMES` 계정은 새 위치 공유의 viewer로 자동 포함. 관리자 콘솔 위치 탭에서 `/live`로 이동해 15초 주기로 열람
 - **제거됨**: `MainActivity`, Capacitor 플러그인, WebView assets, Cordova 설정, 상시 위치 알림
 
 남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**이다.

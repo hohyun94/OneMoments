@@ -174,18 +174,18 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
             try {
                 String shareId = findPeerShareId();
                 if (shareId == null) {
-                    setStatus("위치 대기 중");
+                    setStatus(getString(R.string.native_sync_waiting));
                     return;
                 }
                 List<NativeLocationCipher.Location> locations = latestLocations(shareId);
                 if (locations.isEmpty()) {
-                    setStatus("위치 대기 중");
+                    setStatus(getString(R.string.native_sync_waiting));
                     return;
                 }
                 render(locations);
             } catch (Exception error) {
                 peerShareId = null;
-                setStatus("위치 동기화 오류");
+                setStatus(getString(R.string.native_sync_error));
             } finally {
                 if (!destroyed) handler.postDelayed(refreshRunnable, REFRESH_MS);
             }

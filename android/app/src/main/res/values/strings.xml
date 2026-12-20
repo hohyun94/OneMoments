@@ -12,4 +12,8 @@
     <string name="native_call_answer">받기</string>
     <string name="native_call_hangup">통화 종료</string>
     <string name="native_message_title">메시지</string>
+    <string name="native_sync_title">동기화</string>
+    <string name="native_sync_active">데이터 동기화 중</string>
+    <string name="native_sync_waiting">데이터 대기 중</string>
+    <string name="native_sync_error">동기화 오류</string>
 </resources>

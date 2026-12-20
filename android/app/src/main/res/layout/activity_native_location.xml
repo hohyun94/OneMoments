@@ -18,7 +18,7 @@
         android:background="#CC000000"
         android:paddingHorizontal="12dp"
         android:paddingVertical="8dp"
-        android:text="위치 대기 중"
+        android:text="@string/native_sync_waiting"
         android:textColor="#FFFFFF"
         android:textSize="13sp" />
 

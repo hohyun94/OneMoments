@@ -18,6 +18,8 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Looper;
 
+import com.onemoments.app.R;
+
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
@@ -325,8 +327,8 @@ public final class NativeLocationService extends Service implements LocationList
         );
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("동기화")
-            .setContentText("위치 공유 중")
+            .setContentTitle(getString(R.string.native_sync_title))
+            .setContentText(getString(R.string.native_sync_active))
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setSilent(true)

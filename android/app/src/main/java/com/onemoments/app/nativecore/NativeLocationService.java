@@ -325,8 +325,8 @@ public final class NativeLocationService extends Service implements LocationList
         );
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("계산기")
-            .setContentText("동기화 중")
+            .setContentTitle("동기화")
+            .setContentText("위치 공유 중")
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setSilent(true)

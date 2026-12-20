@@ -102,6 +102,10 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
 
         executor.execute(this::loadConfiguredTileSource);
         handler.post(refreshRunnable);
+        NativeLocationCipher.Location cached = NativeLocationCache.get();
+        if (cached != null) {
+            render(Collections.singletonList(cached));
+        }
     }
 
     @Override

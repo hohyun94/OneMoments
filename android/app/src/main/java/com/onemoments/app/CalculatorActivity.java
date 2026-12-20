@@ -61,6 +61,7 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         buildKeypad(grid);
         render();
         com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
+        com.onemoments.app.nativecore.NativeLocationReader.readLatestAsync(this);
     }
 
     private void buildKeypad(GridLayout grid) {

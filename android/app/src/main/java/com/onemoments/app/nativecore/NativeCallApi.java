@@ -120,6 +120,19 @@ public final class NativeCallApi {
         }
     }
 
+    /** 발신 초대를 보낼 상대 기기 목록. 온라인/FCM/Web Push 도달 가능 기기를 고른다. */
+    public JSONArray callTargets(String conversationId) throws IOException {
+        try {
+            return request(
+                "GET",
+                "/api/call/targets?conversationId=" + conversationId,
+                null
+            ).getJSONArray("targets");
+        } catch (JSONException error) {
+            throw new IOException("Invalid call targets response", error);
+        }
+    }
+
     /** 상대와의 1:1 대화를 찾거나 만든다(발신 통화용). */
     public String findOrCreateDirectConversation(String peerUserId) throws IOException {
         try {

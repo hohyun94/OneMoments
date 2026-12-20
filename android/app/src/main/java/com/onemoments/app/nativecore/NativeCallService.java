@@ -17,6 +17,7 @@ import android.os.PowerManager;
 import androidx.annotation.Nullable;
 import androidx.core.app.ServiceCompat;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -68,6 +69,7 @@ public final class NativeCallService extends Service {
     private String media = "audio";
     private String selfUserId;
     private String peerUsername;
+    private String targetDeviceId;
     private String pendingOffer;
     private String oneShotType;
     private String oneShotReason;
@@ -215,11 +217,18 @@ public final class NativeCallService extends Service {
             }
             String peerUserId = new NativeLocationApi(this).findUserIdByUsername(peer);
             if (peerUserId == null) throw new IllegalStateException("Peer not found");
-            String directConversation =
-                new NativeCallApi(this).findOrCreateDirectConversation(peerUserId);
+            NativeCallApi callApi = new NativeCallApi(this);
+            String directConversation = callApi.findOrCreateDirectConversation(peerUserId);
+            String target = null;
+            try {
+                target = chooseCallTarget(callApi.callTargets(directConversation));
+            } catch (Exception ignored) {
+                // 대상 조회가 실패해도 온라인 WebSocket 초대는 시도한다.
+            }
             synchronized (this) {
                 if (ending) return;
                 conversationId = directConversation;
+                targetDeviceId = target;
             }
             handler.post(() -> {
                 if (ending) return;
@@ -229,6 +238,19 @@ public final class NativeCallService extends Service {
         } catch (Exception error) {
             handler.post(this::failOutgoing);
         }
+    }
+
+    private String chooseCallTarget(JSONArray targets) {
+        if (targets == null) return null;
+        for (String key : new String[] { "online", "nativePush", "webPush" }) {
+            for (int index = 0; index < targets.length(); index += 1) {
+                JSONObject target = targets.optJSONObject(index);
+                if (target == null || !target.optBoolean(key)) continue;
+                String id = target.optString("id", "");
+                if (!id.isEmpty()) return id;
+            }
+        }
+        return null;
     }
 
     private boolean startCallForeground() {
@@ -545,8 +567,13 @@ public final class NativeCallService extends Service {
             frame.put("type", type);
             frame.put("conversationId", conversationId);
             frame.put("callId", callId);
-            if (fromDeviceId != null && !fromDeviceId.isEmpty()) {
-                frame.put("toDeviceId", fromDeviceId);
+            String destination =
+                "call.invite".equals(type)
+                    || ("call.cancel".equals(type) && !remoteAccepted)
+                    ? targetDeviceId
+                    : fromDeviceId;
+            if (destination != null && !destination.isEmpty()) {
+                frame.put("toDeviceId", destination);
             }
             if ("call.accept".equals(type) || "call.invite".equals(type)) {
                 frame.put("media", "audio");

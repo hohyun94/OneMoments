@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.google.firebase.messaging.FirebaseMessaging;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -113,6 +115,19 @@ public class NativeCoreAndroidTest {
         NativeCallNotifications.cancelIncoming(context, "conversation-test");
         NativeCallRinger.stop();
         assertTrue(found);
+    }
+
+    @Test
+    public void obtainsFirebaseRegistrationToken() throws Exception {
+        CountDownLatch tokenLatch = new CountDownLatch(1);
+        AtomicReference<String> tokenValue = new AtomicReference<>();
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            if (task.isSuccessful()) tokenValue.set(task.getResult());
+            tokenLatch.countDown();
+        });
+        assertTrue(tokenLatch.await(20, TimeUnit.SECONDS));
+        assertNotNull(tokenValue.get());
+        assertTrue(tokenValue.get().length() > 20);
     }
 
     @Test

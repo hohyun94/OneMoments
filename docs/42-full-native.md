@@ -1,6 +1,6 @@
 # 완전 네이티브 전환 설계
 
-상태: 2.4에서 one/ssuhan/two 상호 발신 통화와 위치 경로·거리 표시 구현. FCM 설정 파일만 대기
+상태: 2.6에서 네이티브 발신도 상대 기기/FCM 대상을 지정. one/ssuhan/two 상호 통화, 위치 경로·거리, FCM 설정 완료
 
 목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
 
@@ -21,7 +21,7 @@ Android 앱은 WebView/Capacitor 없이 동작한다.
 - **위치 수신**: osmdroid MapView + 네이티브 복호화. 계산기 숫자 표시를 길게 누르면 열린다.
 - **통화 대기**: 위치 서비스가 `/ws` WebSocket을 유지하고 `call.invite` 수신
 - **통화 미디어**: 네이티브 WebRTC 오디오, CallStyle 알림, full-screen 수락/거절, 통화 중 제어 화면
-- **FCM**: 토큰 등록/수신 코드는 있으나 `google-services.json`이 없어 비활성
+- **FCM**: `google-services.json`과 서버 `FCM_SERVICE_ACCOUNT` 설정 완료. 토큰 발급/등록 검증 단계
 - **제거됨**: `MainActivity`, Capacitor 플러그인, WebView assets, Cordova 설정
 
 남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**이다.
@@ -88,17 +88,15 @@ core/
   경로 총 길이와 내 기기 최근 위치에서 상대까지의 거리를 표시한다.
 - `two` 계정은 `tan` + 계정 코드로 로그인한다. 위치 자동 공유는 기존 one↔ssuhan 대상이며,
   two는 통화 테스트 계정으로 동작한다.
-- FCM 토큰 등록 코드(`NativePushRegistrar`, `/api/push/native`)는 들어갔지만,
-  `android/app/google-services.json` 이 없어 **FCM 이 초기화되지 않는다**.
-  따라서 프로세스가 완전히 죽은 동안에는 서버가 앱을 깨울 수 없다.
-  위치 Foreground Service 가 살아 있는 동안의 WebSocket 대기만 동작한다.
-- FCM 을 켜려면 Firebase 프로젝트의 `google-services.json` 을 `android/app/` 에 넣고
-  서버의 FCM 서비스 계정 설정을 맞춘 뒤 APK 를 다시 빌드해야 한다.
-  현재 확인 결과 배포 환경에도 `FCM_SERVICE_ACCOUNT`가 없어 서버 발송 자체가 비활성이다.
-- 실제 계정 E2E 검증은 `one`/`ssuhan` 비밀번호가 필요하다.
+- FCM: `android/app/google-services.json`과 서버 `FCM_SERVICE_ACCOUNT`가 적용되었고,
+  Firebase 토큰 발급 및 FCM HTTP v1 OAuth/API 응답을 검증했다.
+- 실제 로그인 세션에서 `/api/push/native` 토큰 등록과 앱 강제 종료 상태의 수신은
+  계정 비밀번호로 추가 검증해야 한다.
+- 네이티브 발신은 `/api/call/targets`에서 온라인/FCM 대상 기기를 골라 `toDeviceId`를 지정한다.
+  따라서 설정이 완료된 기기에서는 종료된 상대도 FCM으로 깨울 수 있다.
+- 실제 계정 E2E 검증은 `one`/`ssuhan`/`two` 비밀번호가 필요하다.
 - 기존 1.9 로그인 사용자는 **RECORD_AUDIO 권한이 없을 수 있다.** 로그인 화면을 다시 열어
   마이크 권한을 허용해야 통화 수락이 가능하다.
-- FCM 이 없을 때 앱이 강제 종료되면 부팅/서비스 재시작 전까지 통화를 받을 수 없다.
 
 ## 7. Android 제약
 

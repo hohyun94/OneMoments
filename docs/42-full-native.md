@@ -1,6 +1,6 @@
 # 완전 네이티브 전환 설계
 
-상태: 2.2에서 WebView/Capacitor 제거·네이티브 위치 뷰어 완료, 순수 네이티브 위치·통화 구현. FCM 설정 파일만 대기
+상태: 2.3에서 네이티브 발신 통화까지 구현. WebView/Capacitor 제거·네이티브 위치 뷰어 완료. FCM 설정 파일만 대기
 
 목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
 
@@ -24,7 +24,7 @@ Android 앱은 WebView/Capacitor 없이 동작한다.
 - **FCM**: 토큰 등록/수신 코드는 있으나 `google-services.json`이 없어 비활성
 - **제거됨**: `MainActivity`, Capacitor 플러그인, WebView assets, Cordova 설정
 
-남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**, **네이티브 발신 통화**다.
+남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**이다.
 
 ## 3. 목표 모듈 구조
 
@@ -68,16 +68,19 @@ core/
 1. 위치 Foreground Service 가 세션 쿠키로 `/ws` WebSocket 을 유지하고 `call.invite` 를 받는다.
 2. `CallStyle` 수신 알림과 **루프 벨소리·진동**을 표시한다. 알림 문구에는 계정/대화 정보를 넣지 않는다.
 3. `받기` → `NativeCallService`(microphone FGS) 시작 → `call.accept` 전송 → 네이티브 WebRTC 오디오.
-4. 상대 웹 클라이언트의 offer 에 answer/ICE 를 보내고, 오디오 포커스·수화부/스피커·음소거를 처리한다.
-5. 통화 중 알림을 탭하면 **통화 제어 화면**(종료/음소거/스피커)이 열린다. 근접 센서로 화면을 끈다.
-6. `거절`/`종료` 는 `call.decline`/`call.end` 로 서버 call log 에 기록한다. 알림 스와이프도 거절로 처리한다.
-7. 통화가 끝나면 통화 서비스와 제어 화면만 종료되고 위치 공유 서비스는 계속 유지된다.
+4. **발신**: 계산기 `=` 키를 길게 누르면 `NativeCallService`가 상대와의 1:1 대화를 찾거나 만들고
+   `call.invite` → `call.accepted` → WebRTC offer/answer/ICE 순서로 연결한다.
+5. 상대의 offer/answer 에 SDP·ICE 를 주고받고, 오디오 포커스·수화부/스피커·음소거를 처리한다.
+6. 통화 중 알림을 탭하면 **통화 제어 화면**(종료/음소거/스피커)이 열린다. 근접 센서로 화면을 끈다.
+7. `거절`/`종료`/`취소` 는 `call.decline`/`call.end`/`call.cancel` 로 서버 call log 에 기록한다.
+8. 통화가 끝나면 통화 서비스와 제어 화면만 종료되고 위치 공유 서비스는 계속 유지된다.
 
 ### 2.0 제약
 
 - 수신 통화는 **full-screen 수락/거절 Activity + CallStyle 알림**을 함께 쓴다.
   통화 중에는 알림 탭으로 **통화 제어 Activity**(종료/음소거/스피커)를 연다.
-- **네이티브 발신 통화는 아직 없다.** 현재 앱은 수신 대기만 하며, 발신은 웹 클라이언트에서 한다.
+- 네이티브 발신은 계산기 `=` 키를 길게 눌러 시작한다.
+  상대가 오프라인이면 FCM 설정 전까지는 연결할 수 없다.
 - 위치 뷰어는 `/api/auth/config`의 `MAP_TILE_URL`을 사용하고, 없으면 OSM 기본 타일로 대체한다.
   지도 화면은 계산기 숫자 표시를 길게 눌러 연다.
 - FCM 토큰 등록 코드(`NativePushRegistrar`, `/api/push/native`)는 들어갔지만,

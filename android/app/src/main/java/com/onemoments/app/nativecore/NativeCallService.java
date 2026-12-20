@@ -21,6 +21,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -33,6 +34,7 @@ import java.util.concurrent.Executors;
  */
 public final class NativeCallService extends Service {
     public static final String ACTION_ACCEPT = "com.onemoments.app.call.ACCEPT";
+    public static final String ACTION_CALL = "com.onemoments.app.call.CALL";
     public static final String ACTION_DECLINE = "com.onemoments.app.call.DECLINE";
     public static final String ACTION_END = "com.onemoments.app.call.END";
     public static final String ACTION_MUTE = "com.onemoments.app.call.MUTE";
@@ -74,6 +76,11 @@ public final class NativeCallService extends Service {
     private volatile boolean ending;
     private volatile boolean muted;
     private volatile boolean speaker;
+    private volatile boolean outgoing;
+    private volatile boolean remoteAccepted;
+    private volatile boolean inviteSent;
+    private volatile boolean offerCreated;
+    private String pendingAnswer;
     private long connectedAt;
 
     public static boolean isActive(String callId) {
@@ -103,6 +110,8 @@ public final class NativeCallService extends Service {
         }
         if (ACTION_ACCEPT.equals(action)) {
             acceptCall(intent);
+        } else if (ACTION_CALL.equals(action)) {
+            startOutgoingCall();
         } else if (ACTION_DECLINE.equals(action)) {
             declineCall(intent);
         } else if (ACTION_END.equals(action)) {
@@ -130,6 +139,7 @@ public final class NativeCallService extends Service {
         fromDeviceId = intent.getStringExtra(EXTRA_FROM_DEVICE_ID);
         String requestedMedia = intent.getStringExtra(EXTRA_MEDIA);
         media = "video".equals(requestedMedia) ? "video" : "audio";
+        outgoing = false;
         accepted = true;
         activeCallId = callId;
         NativeCallNotifications.cancelIncoming(this, conversationId);
@@ -150,6 +160,65 @@ public final class NativeCallService extends Service {
         signaling.connect();
         executor.execute(this::prepareWebRtc);
         handler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
+    }
+
+    private void startOutgoingCall() {
+        if (activeCallId != null || accepted) return;
+        NativeSession session = new NativeAuthClient(this).currentSession();
+        if (session == null) {
+            stopSelf();
+            return;
+        }
+        selfUserId = session.userId;
+        outgoing = true;
+        accepted = true;
+        media = "audio";
+        callId = UUID.randomUUID().toString();
+        conversationId = "outgoing";
+        activeCallId = callId;
+        if (!startCallForeground()) {
+            activeCallId = null;
+            stopSelf();
+            return;
+        }
+        acquireAudioFocus();
+        acquireWakeLock();
+        signaling = new NativeCallSignaling(this, signalingListener);
+        signaling.connect();
+        executor.execute(this::prepareWebRtc);
+        executor.execute(this::resolveOutgoingConversation);
+        handler.postDelayed(connectTimeout, 35_000L);
+    }
+
+    private void resolveOutgoingConversation() {
+        if (ending) return;
+        try {
+            NativeSession session = new NativeAuthClient(this).currentSession();
+            if (session == null) throw new IllegalStateException("Session missing");
+            String peer;
+            if ("one".equalsIgnoreCase(session.username)) {
+                peer = "ssuhan";
+            } else if ("ssuhan".equalsIgnoreCase(session.username)) {
+                peer = "one";
+            } else {
+                throw new IllegalStateException("No call peer");
+            }
+            String peerUserId = new NativeLocationApi(this).findUserIdByUsername(peer);
+            if (peerUserId == null) throw new IllegalStateException("Peer not found");
+            String directConversation =
+                new NativeCallApi(this).findOrCreateDirectConversation(peerUserId);
+            synchronized (this) {
+                if (ending) return;
+                conversationId = directConversation;
+            }
+            handler.post(() -> {
+                if (ending) return;
+                startCallForeground();
+                maybeSendInvite();
+            });
+        } catch (Exception error) {
+            handler.post(this::failOutgoing);
+        }
     }
 
     private boolean startCallForeground() {
@@ -210,8 +279,8 @@ public final class NativeCallService extends Service {
         if (accepted && callId != null && !callId.equals(requestedCall)) return;
         if (conversationId == null) conversationId = requestedConversation;
         if (callId == null) callId = requestedCall;
-        oneShotType = "call.end";
-        oneShotReason = "hangup";
+        oneShotType = outgoing && !remoteAccepted ? "call.cancel" : "call.end";
+        oneShotReason = "call.end".equals(oneShotType) ? "hangup" : null;
         if (signaling == null && conversationId != null && callId != null) {
             signaling = new NativeCallSignaling(this, oneShotListener);
             signaling.connect();
@@ -263,7 +332,31 @@ public final class NativeCallService extends Service {
                 webrtc = engine;
                 webrtcReady = true;
             }
-            handler.post(this::maybeSendAccept);
+            handler.post(() -> {
+                if (outgoing) {
+                    maybeSendInvite();
+                    maybeCreateOffer();
+                    if (pendingAnswer != null && webrtc != null) {
+                        String answer = pendingAnswer;
+                        pendingAnswer = null;
+                        webrtc.handleAnswer(answer);
+                    }
+                    synchronized (this) {
+                        for (Ice candidate : pendingCandidates) {
+                            if (webrtc != null) {
+                                webrtc.handleCandidate(
+                                    candidate.value,
+                                    candidate.sdpMid,
+                                    candidate.index
+                                );
+                            }
+                        }
+                        pendingCandidates.clear();
+                    }
+                } else {
+                    maybeSendAccept();
+                }
+            });
         } catch (Exception error) {
             failCall();
         }
@@ -290,6 +383,7 @@ public final class NativeCallService extends Service {
             @Override
             public void onOpen() {
                 maybeSendAccept();
+                maybeSendInvite();
             }
 
             @Override
@@ -315,18 +409,37 @@ public final class NativeCallService extends Service {
         String frameDevice = frame.optString("fromDeviceId", null);
         if (fromDeviceId == null) fromDeviceId = frameDevice;
 
+        if (outgoing && "call.accepted".equals(type)) {
+            remoteAccepted = true;
+            handler.removeCallbacks(inviteRunnable);
+            handler.removeCallbacks(connectTimeout);
+            handler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
+            maybeCreateOffer();
+            return;
+        }
+
         if ("call.signal".equals(type)) {
             JSONObject signal = frame.optJSONObject("signal");
             if (signal == null) return;
             JSONObject description = signal.optJSONObject("description");
-            if (description != null && "offer".equals(description.optString("type"))) {
+            if (description != null) {
+                String descriptionType = description.optString("type");
                 String sdp = description.optString("sdp", "");
-                if (sdp.isEmpty()) return;
-                synchronized (this) {
-                    if (!acceptSent || !webrtcReady || webrtc == null) {
-                        pendingOffer = sdp;
-                    } else {
-                        webrtc.handleOffer(sdp);
+                if (!sdp.isEmpty() && outgoing && "answer".equals(descriptionType)) {
+                    synchronized (this) {
+                        if (webrtcReady && webrtc != null) {
+                            webrtc.handleAnswer(sdp);
+                        } else {
+                            pendingAnswer = sdp;
+                        }
+                    }
+                } else if (!sdp.isEmpty() && !outgoing && "offer".equals(descriptionType)) {
+                    synchronized (this) {
+                        if (!acceptSent || !webrtcReady || webrtc == null) {
+                            pendingOffer = sdp;
+                        } else {
+                            webrtc.handleOffer(sdp);
+                        }
                     }
                 }
             }
@@ -355,7 +468,9 @@ public final class NativeCallService extends Service {
     }
 
     private synchronized void maybeSendAccept() {
-        if (!accepted || acceptSent || !webrtcReady || signaling == null || ending) return;
+        if (outgoing || !accepted || acceptSent || !webrtcReady || signaling == null || ending) {
+            return;
+        }
         if (!signaling.isOpen()) return;
         sendCallFrame("call.accept", null);
         acceptSent = true;
@@ -372,6 +487,46 @@ public final class NativeCallService extends Service {
         pendingCandidates.clear();
     }
 
+    private synchronized void maybeSendInvite() {
+        if (!outgoing || remoteAccepted || ending || !webrtcReady) return;
+        if (signaling == null || !signaling.isOpen()) return;
+        if (conversationId == null || "outgoing".equals(conversationId)) return;
+        if (inviteSent) {
+            handler.removeCallbacks(inviteRunnable);
+            handler.postDelayed(inviteRunnable, 5_000L);
+            return;
+        }
+        sendCallFrame("call.invite", null);
+        inviteSent = true;
+        handler.removeCallbacks(inviteRunnable);
+        handler.postDelayed(inviteRunnable, 5_000L);
+    }
+
+    private final Runnable inviteRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (ending || !outgoing || remoteAccepted) return;
+            if (signaling != null && signaling.isOpen()
+                && conversationId != null
+                && !"outgoing".equals(conversationId)) {
+                sendCallFrame("call.invite", null);
+            }
+            handler.postDelayed(this, 5_000L);
+        }
+    };
+
+    private synchronized void maybeCreateOffer() {
+        if (!outgoing || !remoteAccepted || !webrtcReady || webrtc == null) return;
+        if (offerCreated || ending) return;
+        offerCreated = true;
+        webrtc.createOffer();
+    }
+
+    private void failOutgoing() {
+        if (ending) return;
+        cleanup();
+    }
+
     private void sendCallFrame(String type, String reason) {
         NativeCallSignaling current = signaling;
         if (current == null || conversationId == null || callId == null) return;
@@ -383,7 +538,9 @@ public final class NativeCallService extends Service {
             if (fromDeviceId != null && !fromDeviceId.isEmpty()) {
                 frame.put("toDeviceId", fromDeviceId);
             }
-            if ("call.accept".equals(type)) frame.put("media", "audio");
+            if ("call.accept".equals(type) || "call.invite".equals(type)) {
+                frame.put("media", "audio");
+            }
             if (reason != null) frame.put("reason", reason);
             current.send(frame);
         } catch (Exception ignored) {
@@ -400,6 +557,20 @@ public final class NativeCallService extends Service {
                     JSONObject signal = new JSONObject();
                     JSONObject description = new JSONObject();
                     description.put("type", "answer");
+                    description.put("sdp", sdp);
+                    signal.put("description", description);
+                    sendSignal(signal);
+                } catch (Exception ignored) {
+                    // SDP 인코딩 실패 시 연결이 실패로 정리된다.
+                }
+            }
+
+            @Override
+            public void onOffer(String sdp) {
+                try {
+                    JSONObject signal = new JSONObject();
+                    JSONObject description = new JSONObject();
+                    description.put("type", "offer");
                     description.put("sdp", sdp);
                     signal.put("description", description);
                     sendSignal(signal);
@@ -452,7 +623,11 @@ public final class NativeCallService extends Service {
     private final Runnable connectTimeout = () -> {
         if (ending) return;
         if (webrtc != null && webrtc.isConnected()) return;
-        sendCallFrame("call.end", "timeout");
+        if (outgoing && !remoteAccepted) {
+            sendCallFrame("call.cancel", null);
+        } else {
+            sendCallFrame("call.end", "timeout");
+        }
         handler.postDelayed(this::cleanup, 300);
     };
 
@@ -477,14 +652,8 @@ public final class NativeCallService extends Service {
 
     private void updateOngoingNotification() {
         if (!accepted || ending) return;
-        NativeCallNotifications.showOngoing(
-            this,
-            conversationId,
-            callId,
-            muted,
-            speaker,
-            connectedAt
-        );
+        // FGS 알림은 태그가 없는 단일 알림이어야 하므로 startForeground 로 갱신한다.
+        startCallForeground();
     }
 
     private void declineUnsupported() {

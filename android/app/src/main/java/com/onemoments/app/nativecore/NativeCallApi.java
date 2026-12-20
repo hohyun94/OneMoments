@@ -120,6 +120,23 @@ public final class NativeCallApi {
         }
     }
 
+    /** 상대와의 1:1 대화를 찾거나 만든다(발신 통화용). */
+    public String findOrCreateDirectConversation(String peerUserId) throws IOException {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("peerUserId", peerUserId);
+            JSONObject conversation =
+                request("POST", "/api/conversations", body.toString())
+                    .optJSONObject("conversation");
+            if (conversation == null) throw new IOException("Conversation missing");
+            String id = conversation.optString("id", "");
+            if (id.isEmpty()) throw new IOException("Conversation id missing");
+            return id;
+        } catch (JSONException error) {
+            throw new IOException("Invalid conversation request", error);
+        }
+    }
+
     /** FCM 토큰을 서버에 등록한다. FCM 이 설정되지 않은 빌드에서는 호출되지 않는다. */
     public void registerNativePushToken(String token) throws IOException {
         if (token == null || token.length() < 10) return;

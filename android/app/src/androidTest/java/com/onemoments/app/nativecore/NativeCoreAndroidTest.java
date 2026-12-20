@@ -23,6 +23,9 @@ import org.junit.runner.RunWith;
 
 import java.util.Collections;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(AndroidJUnit4.class)
 public class NativeCoreAndroidTest {
@@ -113,6 +116,53 @@ public class NativeCoreAndroidTest {
     }
 
     @Test
+    public void createsNativeWebRtcOffer() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED) {
+            InstrumentationRegistry.getInstrumentation()
+                .getUiAutomation()
+                .grantRuntimePermission(
+                    context.getPackageName(),
+                    Manifest.permission.RECORD_AUDIO
+                );
+        }
+        CountDownLatch offerLatch = new CountDownLatch(1);
+        AtomicReference<String> offerSdp = new AtomicReference<>();
+        NativeWebRtcEngine engine = new NativeWebRtcEngine(
+            context,
+            new NativeWebRtcEngine.Listener() {
+                @Override
+                public void onAnswer(String sdp) {}
+
+                @Override
+                public void onOffer(String sdp) {
+                    offerSdp.set(sdp);
+                    offerLatch.countDown();
+                }
+
+                @Override
+                public void onIceCandidate(String candidate, String sdpMid, int sdpMLineIndex) {}
+
+                @Override
+                public void onConnected() {}
+
+                @Override
+                public void onDisconnected() {}
+
+                @Override
+                public void onFailed() {}
+            }
+        );
+        assertTrue(engine.start(Collections.emptyList()));
+        engine.createOffer();
+        assertTrue(offerLatch.await(5, TimeUnit.SECONDS));
+        assertNotNull(offerSdp.get());
+        assertTrue(offerSdp.get().contains("m=audio"));
+        engine.close();
+    }
+
+    @Test
     public void launchesIncomingCallScreen() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         Intent intent = new Intent(context, NativeCallActivity.class)
@@ -169,6 +219,9 @@ public class NativeCoreAndroidTest {
             new NativeWebRtcEngine.Listener() {
                 @Override
                 public void onAnswer(String sdp) {}
+
+                @Override
+                public void onOffer(String sdp) {}
 
                 @Override
                 public void onIceCandidate(String candidate, String sdpMid, int sdpMLineIndex) {}

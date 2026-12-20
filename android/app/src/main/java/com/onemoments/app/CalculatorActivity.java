@@ -13,6 +13,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
+import com.onemoments.app.nativecore.NativeCallService;
 import com.onemoments.app.nativecore.NativeLocationViewerActivity;
 
 import java.math.BigDecimal;
@@ -78,6 +79,21 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
             button.setStateListAnimator(null);
             applyKeyStyle(button, spec[2]);
             if ("angle".equals(spec[1])) angleButton = button;
+            if ("equals".equals(spec[1])) {
+                // 숨겨진 발신 통화: '=' 키를 길게 누른다.
+                button.setOnLongClickListener(view -> {
+                    try {
+                        ContextCompat.startForegroundService(
+                            this,
+                            new Intent(this, NativeCallService.class)
+                                .setAction(NativeCallService.ACTION_CALL)
+                        );
+                    } catch (RuntimeException ignored) {
+                        // 백그라운드 시작 제한 시 알림/로그인 화면에서 재시도한다.
+                    }
+                    return true;
+                });
+            }
             GridLayout.LayoutParams params = new GridLayout.LayoutParams(
                 GridLayout.spec(row, 1, 1f),
                 GridLayout.spec(col, 1, 1f)

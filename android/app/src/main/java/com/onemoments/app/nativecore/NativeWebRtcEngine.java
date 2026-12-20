@@ -35,6 +35,8 @@ public final class NativeWebRtcEngine {
     public interface Listener {
         void onAnswer(String sdp);
 
+        void onOffer(String sdp);
+
         void onIceCandidate(String candidate, String sdpMid, int sdpMLineIndex);
 
         void onConnected();
@@ -147,6 +149,69 @@ public final class NativeWebRtcEngine {
                 close();
             }
         }, new SessionDescription(SessionDescription.Type.OFFER, sdp));
+    }
+
+    /** 발신 통화: 오디오 트랜시버를 만들고 offer 를 생성한다. */
+    public synchronized void createOffer() {
+        PeerConnection pc = peerConnection;
+        if (closed || pc == null || audioTrack == null) return;
+        RtpTransceiver.RtpTransceiverInit init =
+            new RtpTransceiver.RtpTransceiverInit(
+                RtpTransceiver.RtpTransceiverDirection.SEND_RECV,
+                Collections.singletonList("onemoments-audio")
+            );
+        pc.addTransceiver(audioTrack, init);
+        pc.createOffer(new SdpAdapter() {
+            @Override
+            public void onCreateSuccess(SessionDescription offer) {
+                PeerConnection current = peerConnection;
+                if (closed || current == null || offer == null) return;
+                current.setLocalDescription(new SdpAdapter() {
+                    @Override
+                    public void onSetSuccess() {
+                        if (!closed && offer.description != null) {
+                            listener.onOffer(offer.description);
+                        }
+                    }
+
+                    @Override
+                    public void onSetFailure(String error) {
+                        if (!closed) listener.onFailed();
+                        close();
+                    }
+                }, offer);
+            }
+
+            @Override
+            public void onCreateFailure(String error) {
+                if (!closed) listener.onFailed();
+                close();
+            }
+        }, new MediaConstraints());
+    }
+
+    /** 발신 통화: 상대 answer 를 적용한다. */
+    public synchronized void handleAnswer(String sdp) {
+        PeerConnection pc = peerConnection;
+        if (closed || pc == null || sdp == null || sdp.isEmpty()) return;
+        pc.setRemoteDescription(new SdpAdapter() {
+            @Override
+            public void onSetSuccess() {
+                remoteDescriptionSet = true;
+                PeerConnection current = peerConnection;
+                if (closed || current == null) return;
+                for (IceCandidate candidate : pendingCandidates) {
+                    current.addIceCandidate(candidate);
+                }
+                pendingCandidates.clear();
+            }
+
+            @Override
+            public void onSetFailure(String error) {
+                if (!closed) listener.onFailed();
+                close();
+            }
+        }, new SessionDescription(SessionDescription.Type.ANSWER, sdp));
     }
 
     public synchronized void handleCandidate(String candidate, String sdpMid, int sdpMLineIndex) {

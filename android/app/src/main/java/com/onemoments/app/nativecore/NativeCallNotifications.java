@@ -32,12 +32,14 @@ public final class NativeCallNotifications {
         String conversationId,
         String callId,
         String media,
+        String callerName,
         String fromDeviceId
     ) {
         ensureChannels(context);
         NativeCallRinger.start(context);
+        String callerLabel = callerLabel(context, callerName);
         Person caller = new Person.Builder()
-            .setName(context.getString(R.string.app_name))
+            .setName(callerLabel)
             .setImportant(true)
             .build();
         PendingIntent decline = actionIntent(
@@ -47,6 +49,7 @@ public final class NativeCallNotifications {
             callId,
             media,
             fromDeviceId,
+            callerLabel,
             1
         );
         PendingIntent answer = actionIntent(
@@ -56,6 +59,7 @@ public final class NativeCallNotifications {
             callId,
             media,
             fromDeviceId,
+            callerLabel,
             2
         );
         PendingIntent open = PendingIntent.getActivity(
@@ -70,6 +74,7 @@ public final class NativeCallNotifications {
             .putExtra(NativeCallService.EXTRA_CONVERSATION_ID, conversationId)
             .putExtra(NativeCallService.EXTRA_CALL_ID, callId)
             .putExtra(NativeCallService.EXTRA_MEDIA, media)
+            .putExtra(NativeCallService.EXTRA_CALLER_NAME, callerLabel)
             .putExtra(NativeCallService.EXTRA_FROM_DEVICE_ID, fromDeviceId);
         PendingIntent fullScreen = PendingIntent.getActivity(
             context,
@@ -80,6 +85,8 @@ public final class NativeCallNotifications {
         NotificationCompat.Builder builder =
             new NotificationCompat.Builder(context, CHANNEL_INCOMING)
                 .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+                .setContentTitle(callerLabel)
+                .setContentText(context.getString(R.string.native_call_incoming))
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
                 .setContentIntent(open)
                 .setFullScreenIntent(fullScreen, true)
@@ -113,13 +120,15 @@ public final class NativeCallNotifications {
         String callId,
         String media,
         String fromDeviceId,
+        String callerName,
         int offset
     ) {
         Intent intent = new Intent(context, NativeCallService.class)
             .setAction(action)
             .putExtra(NativeCallService.EXTRA_CONVERSATION_ID, conversationId)
             .putExtra(NativeCallService.EXTRA_CALL_ID, callId)
-            .putExtra(NativeCallService.EXTRA_MEDIA, media);
+            .putExtra(NativeCallService.EXTRA_MEDIA, media)
+            .putExtra(NativeCallService.EXTRA_CALLER_NAME, callerName);
         if (fromDeviceId != null) {
             intent.putExtra(NativeCallService.EXTRA_FROM_DEVICE_ID, fromDeviceId);
         }
@@ -147,17 +156,27 @@ public final class NativeCallNotifications {
         return "onemoments-native-call-" + (conversationId == null ? "" : conversationId);
     }
 
+    /** 알림/통화 화면에 표시할 발신자 이름. 앱 이름(계산기)은 절대 쓰지 않는다. */
+    public static String callerLabel(Context context, String callerName) {
+        String trimmed = callerName == null ? "" : callerName.trim();
+        return trimmed.isEmpty()
+            ? context.getString(R.string.native_call_unknown_caller)
+            : trimmed;
+    }
+
     public static Notification buildOngoing(
         Context context,
         String conversationId,
         String callId,
+        String callerName,
         boolean muted,
         boolean speaker,
         long connectedAt
     ) {
         ensureChannels(context);
+        String callerLabel = callerLabel(context, callerName);
         Person peer = new Person.Builder()
-            .setName(context.getString(R.string.app_name))
+            .setName(callerLabel)
             .setImportant(true)
             .build();
         PendingIntent hangup = actionIntent(
@@ -167,6 +186,7 @@ public final class NativeCallNotifications {
             callId,
             "audio",
             null,
+            callerLabel,
             4
         );
         PendingIntent mute = actionIntent(
@@ -176,6 +196,7 @@ public final class NativeCallNotifications {
             callId,
             "audio",
             null,
+            callerLabel,
             5
         );
         PendingIntent speakerIntent = actionIntent(
@@ -185,6 +206,7 @@ public final class NativeCallNotifications {
             callId,
             "audio",
             null,
+            callerLabel,
             6
         );
         Intent activeIntent = new Intent(context, NativeCallActivity.class)
@@ -192,7 +214,8 @@ public final class NativeCallNotifications {
             .putExtra(NativeCallService.EXTRA_ACTIVE, true)
             .putExtra(NativeCallService.EXTRA_CONVERSATION_ID, conversationId)
             .putExtra(NativeCallService.EXTRA_CALL_ID, callId)
-            .putExtra(NativeCallService.EXTRA_MEDIA, "audio");
+            .putExtra(NativeCallService.EXTRA_MEDIA, "audio")
+            .putExtra(NativeCallService.EXTRA_CALLER_NAME, callerLabel);
         PendingIntent openActive = PendingIntent.getActivity(
             context,
             requestCode(callId, 8),
@@ -231,6 +254,7 @@ public final class NativeCallNotifications {
         Context context,
         String conversationId,
         String callId,
+        String callerName,
         boolean muted,
         boolean speaker,
         long connectedAt
@@ -240,7 +264,7 @@ public final class NativeCallNotifications {
             NotificationManagerCompat.from(context).notify(
                 tag(conversationId),
                 ONGOING_ID,
-                buildOngoing(context, conversationId, callId, muted, speaker, connectedAt)
+                buildOngoing(context, conversationId, callId, callerName, muted, speaker, connectedAt)
             );
         } catch (SecurityException ignored) {
             // 알림 권한이 없어도 통화는 계속된다.

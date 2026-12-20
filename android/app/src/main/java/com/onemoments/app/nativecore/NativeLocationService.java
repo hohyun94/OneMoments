@@ -68,15 +68,21 @@ public final class NativeLocationService extends Service implements LocationList
     public void onCreate() {
         super.onCreate();
         createChannel();
-        authClient = new NativeAuthClient(this);
-        api = new NativeLocationApi(this);
-        session = authClient.currentSession();
-        identity = authClient.currentIdentity();
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // startForegroundService()는 5초 안에 startForeground()를 요구한다.
+        // Keystore/세션 복호화보다 먼저 foreground를 올린다.
+        if (!hasLocationPermission()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!startLocationForeground()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         authClient = new NativeAuthClient(this);
         api = new NativeLocationApi(this);
         session = authClient.currentSession();
@@ -84,14 +90,7 @@ public final class NativeLocationService extends Service implements LocationList
         shareId = null;
         shareExpiresAt = 0;
         if (session == null || identity == null) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        if (!hasLocationPermission()) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        if (!startLocationForeground()) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -390,6 +389,7 @@ public final class NativeLocationService extends Service implements LocationList
                 conversation,
                 incomingCall,
                 frame.optString("media", "audio"),
+                frame.optString("fromUsername", null),
                 frame.optString("fromDeviceId", null)
             );
             return;
@@ -402,6 +402,13 @@ public final class NativeLocationService extends Service implements LocationList
             if (incomingCall.equals(ringingCallId)) {
                 NativeCallNotifications.cancelIncoming(this, conversation);
                 ringingCallId = null;
+                try {
+                    sendBroadcast(
+                        new Intent(NativeCallService.ACTION_FINISHED).setPackage(getPackageName())
+                    );
+                } catch (RuntimeException ignored) {
+                    // 수신 화면 정리만 실패한 경우 통화 상태에는 영향이 없다.
+                }
             }
         }
     }

@@ -284,6 +284,8 @@ export type CallServerFrame =
       fromDeviceId: string;
       media: CallMedia;
       createdAt: string;
+      /** 발신자 계정명. 표시용이며 서버가 인증된 연결에서 채운다. */
+      fromUsername?: string;
     }
   | {
       type: "call.accepted";

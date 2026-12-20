@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -25,6 +26,7 @@ import com.onemoments.app.R;
  */
 public final class NativeCallActivity extends AppCompatActivity {
     private boolean activeCall;
+    private String callerName;
     private BroadcastReceiver finishReceiver;
 
     @Override
@@ -44,17 +46,31 @@ public final class NativeCallActivity extends AppCompatActivity {
             );
         }
         setContentView(R.layout.activity_native_call);
+        finishReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                finish();
+            }
+        };
+        ContextCompat.registerReceiver(
+            this,
+            finishReceiver,
+            new IntentFilter(NativeCallService.ACTION_FINISHED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        );
 
         String conversationId = getIntent().getStringExtra(NativeCallService.EXTRA_CONVERSATION_ID);
         String callId = getIntent().getStringExtra(NativeCallService.EXTRA_CALL_ID);
         String media = getIntent().getStringExtra(NativeCallService.EXTRA_MEDIA);
         String fromDeviceId = getIntent().getStringExtra(NativeCallService.EXTRA_FROM_DEVICE_ID);
+        callerName = getIntent().getStringExtra(NativeCallService.EXTRA_CALLER_NAME);
         if (conversationId == null || callId == null) {
             finish();
             return;
         }
 
         activeCall = getIntent().getBooleanExtra(NativeCallService.EXTRA_ACTIVE, false);
+        bindCaller();
         if (activeCall) {
             bindActive(conversationId, callId, media, fromDeviceId);
             return;
@@ -80,6 +96,15 @@ public final class NativeCallActivity extends AppCompatActivity {
             false,
             true
         ));
+    }
+
+    private void bindCaller() {
+        TextView caller = findViewById(R.id.native_call_caller);
+        TextView status = findViewById(R.id.native_call_status);
+        caller.setText(NativeCallNotifications.callerLabel(this, callerName));
+        status.setText(
+            activeCall ? R.string.native_call_ongoing : R.string.native_call_incoming
+        );
     }
 
     private void bindActive(
@@ -127,19 +152,6 @@ public final class NativeCallActivity extends AppCompatActivity {
                 false
             );
         });
-
-        finishReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                finish();
-            }
-        };
-        ContextCompat.registerReceiver(
-            this,
-            finishReceiver,
-            new IntentFilter(NativeCallService.ACTION_FINISHED),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        );
     }
 
     private void sendAction(
@@ -156,6 +168,7 @@ public final class NativeCallActivity extends AppCompatActivity {
             .putExtra(NativeCallService.EXTRA_CONVERSATION_ID, conversationId)
             .putExtra(NativeCallService.EXTRA_CALL_ID, callId)
             .putExtra(NativeCallService.EXTRA_MEDIA, media)
+            .putExtra(NativeCallService.EXTRA_CALLER_NAME, callerName)
             .putExtra(NativeCallService.EXTRA_FROM_DEVICE_ID, fromDeviceId);
         try {
             if (foreground) {

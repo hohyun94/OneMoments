@@ -140,12 +140,14 @@ function callMediaLabel(media: "audio" | "video"): string {
   return media === "video" ? "영상" : "음성";
 }
 
-/** 수신(벨) 데이터 메시지. 내용·발신자 없이 대화 ID·callId·미디어·일반 문구만 담는다. */
+/** 수신(벨) 데이터 메시지. 내용 없이 대화 ID·callId·미디어·발신자 표시명·일반 문구만 담는다. */
 export function incomingCallData(input: {
   conversationId: string;
   callId: string;
   media: "audio" | "video";
+  callerName?: string;
 }): Record<string, string> {
+  const callerName = input.callerName?.trim().slice(0, 80);
   return {
     type: "call",
     kind: "incoming",
@@ -154,6 +156,7 @@ export function incomingCallData(input: {
     conversationId: input.conversationId,
     callId: input.callId,
     media: input.media,
+    ...(callerName ? { callerName } : {}),
     tag: `onemoments-call-${input.conversationId}`,
   };
 }
@@ -171,6 +174,8 @@ export async function sendIncomingCallFcm(
     conversationId: string;
     callId: string;
     media: "audio" | "video";
+    /** 발신자 계정명(알림 표시용). 없으면 Android가 "알 수 없는 발신자"로 표시한다. */
+    callerName?: string;
   },
 ): Promise<void> {
   const tokens = await listNativeTokensForDevice(db, {
@@ -190,6 +195,7 @@ export async function sendIncomingCallFcm(
       conversationId: input.conversationId,
       callId: input.callId,
       media: input.media,
+      ...(input.callerName ? { callerName: input.callerName } : {}),
     }),
     ttlSeconds,
   );

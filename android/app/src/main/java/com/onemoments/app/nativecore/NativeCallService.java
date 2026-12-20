@@ -46,6 +46,7 @@ public final class NativeCallService extends Service {
     public static final String EXTRA_MEDIA = "media";
     public static final String EXTRA_FROM_DEVICE_ID = "fromDeviceId";
     public static final String EXTRA_PEER_USERNAME = "peerUsername";
+    public static final String EXTRA_CALLER_NAME = "callerName";
     public static final String EXTRA_ACTIVE = "activeCall";
     public static final String ACTION_FINISHED = "com.onemoments.app.call.FINISHED";
 
@@ -69,6 +70,7 @@ public final class NativeCallService extends Service {
     private String media = "audio";
     private String selfUserId;
     private String peerUsername;
+    private String callerName;
     private String targetDeviceId;
     private String pendingOffer;
     private String oneShotType;
@@ -141,6 +143,7 @@ public final class NativeCallService extends Service {
         conversationId = nextConversation;
         callId = nextCall;
         fromDeviceId = intent.getStringExtra(EXTRA_FROM_DEVICE_ID);
+        callerName = intent.getStringExtra(EXTRA_CALLER_NAME);
         String requestedMedia = intent.getStringExtra(EXTRA_MEDIA);
         media = "video".equals(requestedMedia) ? "video" : "audio";
         outgoing = false;
@@ -169,6 +172,7 @@ public final class NativeCallService extends Service {
     private void startOutgoingCall(Intent intent) {
         if (activeCallId != null || accepted) return;
         peerUsername = intent.getStringExtra(EXTRA_PEER_USERNAME);
+        callerName = peerUsername;
         outgoing = true;
         accepted = true;
         media = "audio";
@@ -216,6 +220,7 @@ public final class NativeCallService extends Service {
             if (peer.equalsIgnoreCase(session.username)) {
                 throw new IllegalStateException("Cannot call self");
             }
+            callerName = peer;
             String peerUserId = new NativeLocationApi(this).findUserIdByUsername(peer);
             if (peerUserId == null) throw new IllegalStateException("Peer not found");
             NativeCallApi callApi = new NativeCallApi(this);
@@ -260,6 +265,7 @@ public final class NativeCallService extends Service {
                 this,
                 conversationId,
                 callId,
+                callerName,
                 muted,
                 speaker,
                 connectedAt
@@ -449,6 +455,13 @@ public final class NativeCallService extends Service {
             handler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
             maybeCreateOffer();
             return;
+        }
+
+        if (!outgoing) {
+            String fromUsername = frame.optString("fromUsername", null);
+            if (fromUsername != null && !fromUsername.trim().isEmpty()) {
+                callerName = fromUsername.trim();
+            }
         }
 
         if ("call.signal".equals(type)) {

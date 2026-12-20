@@ -57,8 +57,8 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
         if (conversationId == null || conversationId.isEmpty()) return;
         String tag = data.getOrDefault("tag", "onemoments-message-" + conversationId);
         // 위장 앱: 알림에도 제품명을 노출하지 않는다.
-        String title = getString(R.string.app_name);
-        String body = "새 알림이 도착했습니다.";
+        String title = getString(R.string.native_message_title);
+        String body = "새 메시지가 도착했습니다.";
 
         ensureMessageChannel();
 
@@ -110,12 +110,13 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
                 conversationId,
                 callId,
                 data.getOrDefault("media", "audio"),
+                data.get("callerName"),
                 data.get("fromDeviceId")
             );
             return;
         }
 
-        if ("ended".equals(kind)) {
+        if ("ended".equals(kind) || "missed".equals(kind)) {
             manager.cancel(tag, CALL_NOTIFICATION_ID);
             if (conversationId != null) {
                 com.onemoments.app.nativecore.NativeCallNotifications.cancelIncoming(
@@ -123,11 +124,12 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
                     conversationId
                 );
             }
-            return;
+            finishCallScreen();
+            if ("ended".equals(kind)) return;
         }
 
-        String title = getString(R.string.app_name);
-        String body = "부재중 알림";
+        String title = getString(R.string.native_call_title);
+        String body = "부재중 전화";
 
         ensureCallChannel();
 
@@ -153,6 +155,18 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
             manager.notify(tag, CALL_NOTIFICATION_ID, builder.build());
         } catch (SecurityException ignored) {
             // 알림 권한이 없으면 조용히 무시한다.
+        }
+    }
+
+    /** 수신 full-screen Activity가 서비스 없이 떠 있을 수 있으므로 취소/종료 시 닫는다. */
+    private void finishCallScreen() {
+        try {
+            sendBroadcast(
+                new Intent(com.onemoments.app.nativecore.NativeCallService.ACTION_FINISHED)
+                    .setPackage(getPackageName())
+            );
+        } catch (RuntimeException ignored) {
+            // 브로드캐스트 제한은 화면 정리에만 영향을 준다.
         }
     }
 

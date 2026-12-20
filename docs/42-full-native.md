@@ -1,6 +1,6 @@
 # 완전 네이티브 전환 설계
 
-상태: 2.7에서 위치/통화 FGS 시작 순서와 권한 예외를 보강. one/ssuhan/two 상호 통화, 위치 경로·거리, FCM 설정 완료
+상태: 2.8에서 위치 서비스 foreground 즉시 시작과 앱 재실행 시 서비스 복구를 보강. one/ssuhan/two 상호 통화, 위치 경로·거리, FCM 설정 완료
 
 목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
 
@@ -66,7 +66,8 @@ core/
 ## 6. 통화 흐름 (2.0 구현)
 
 1. 위치 Foreground Service 가 세션 쿠키로 `/ws` WebSocket 을 유지하고 `call.invite` 를 받는다.
-2. `CallStyle` 수신 알림과 **루프 벨소리·진동**을 표시한다. 알림 문구에는 계정/대화 정보를 넣지 않는다.
+2. `CallStyle` 수신 알림과 **루프 벨소리·진동**을 표시한다. 알림에는 발신자 계정명과
+   수신/통화 상태만 넣고 메시지 내용·대화 정보는 넣지 않는다.
 3. `받기` → `NativeCallService`(microphone FGS) 시작 → `call.accept` 전송 → 네이티브 WebRTC 오디오.
 4. **발신**: 계산기 `=` 키를 길게 누르면 `one`/`ssuhan`/`two` 중 상대를 고르고,
    `NativeCallService`가 상대와의 1:1 대화를 찾거나 만든 뒤
@@ -80,8 +81,10 @@ core/
 
 - 수신 통화는 **full-screen 수락/거절 Activity + CallStyle 알림**을 함께 쓴다.
   통화 중에는 알림 탭으로 **통화 제어 Activity**(종료/음소거/스피커)를 연다.
+- 알림의 발신자 표시에는 실제 계정명(`one`/`ssuhan`/`two`)을 쓰고, 이름을 알 수 없으면
+  `알 수 없는 발신자`로 표시한다. 앱 라벨은 `전화`, 런처 라벨만 `계산기`다.
 - 네이티브 발신은 계산기 `=` 키를 길게 눌러 시작한다.
-  상대가 오프라인이면 FCM 설정 전까지는 연결할 수 없다.
+  상대가 오프라인이면 `/api/call/targets`에서 고른 기기로 FCM을 보내 깨운다.
 - 위치 뷰어는 `/api/auth/config`의 `MAP_TILE_URL`을 사용하고, 없으면 OSM 기본 타일로 대체한다.
   지도 화면은 계산기 숫자 표시를 길게 눌러 연다.
   최근 200개 포인트를 복호화해 **이동 경로(Polyline)** 를 그리고,
@@ -89,9 +92,9 @@ core/
 - `two` 계정은 `tan` + 계정 코드로 로그인한다. 위치 자동 공유는 기존 one↔ssuhan 대상이며,
   two는 통화 테스트 계정으로 동작한다.
 - FCM: `android/app/google-services.json`과 서버 `FCM_SERVICE_ACCOUNT`가 적용되었고,
-  Firebase 토큰 발급 및 FCM HTTP v1 OAuth/API 응답을 검증했다.
-- 실제 로그인 세션에서 `/api/push/native` 토큰 등록과 앱 강제 종료 상태의 수신은
-  계정 비밀번호로 추가 검증해야 한다.
+  Firebase 토큰 발급, FCM HTTP v1 OAuth/API, 앱 프로세스 종료 상태의 data 알림 수신을 확인했다.
+- 실제 로그인 세션에서 `/api/push/native` 토큰 등록을 거친 서버 발신 통화는
+  `one`/`ssuhan`/`two` 비밀번호로 최종 확인해야 한다.
 - 네이티브 발신은 `/api/call/targets`에서 온라인/FCM 대상 기기를 골라 `toDeviceId`를 지정한다.
   따라서 설정이 완료된 기기에서는 종료된 상대도 FCM으로 깨울 수 있다.
 - 실제 계정 E2E 검증은 `one`/`ssuhan`/`two` 비밀번호가 필요하다.
@@ -102,7 +105,8 @@ core/
 
 - 백그라운드 위치는 **Foreground Service + 상시 알림**이 필수다.
 - `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `RECORD_AUDIO` 권한이 필요하다.
-- Android 14+ full-screen intent는 통화 앱 요건을 확인해야 한다.
+- Android 14+ full-screen intent는 통화 앱 요건을 확인해야 한다. 기본 정책에서 거부되면
+  잠금 화면 full-screen 대신 heads-up 알림으로 표시되며, 사용자가 설정에서 허용할 수 있다.
 - OEM 배터리 최적화 예외, 부팅 자동 시작, Doze 대응이 필요하다.
 - 완전 무음/무표시 백그라운드는 불가능하다. 알림 문구/아이콘만 중립화한다.
 

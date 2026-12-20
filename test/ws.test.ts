@@ -497,6 +497,7 @@ describe("websocket realtime", () => {
       expect(invite.callId).toBe(callId);
       expect(invite.conversationId).toBe(conversationId);
       expect(invite.fromUserId).toBe(alice.userId);
+      expect(invite.fromUsername).toBe(alice.username);
       expect(invite.media).toBe("audio");
 
       // 발신 기기로는 같은 프레임이 되돌아오지 않는다.

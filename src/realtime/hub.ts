@@ -5,6 +5,7 @@ import type { ServerFrame } from "../types/protocol.js";
 export interface ChatConnection {
   readonly socket: WebSocket;
   readonly userId: string;
+  readonly username: string;
   readonly deviceId: string;
   readonly conversations: Set<string>;
 }
@@ -20,8 +21,14 @@ export class ChatHub {
   /** conversationId → userId → 연결 수 */
   readonly #presence = new Map<string, Map<string, number>>();
 
-  add(socket: WebSocket, userId: string, deviceId: string): ChatConnection {
-    const connection: ChatConnection = { socket, userId, deviceId, conversations: new Set() };
+  add(socket: WebSocket, userId: string, username: string, deviceId: string): ChatConnection {
+    const connection: ChatConnection = {
+      socket,
+      userId,
+      username,
+      deviceId,
+      conversations: new Set(),
+    };
     this.#connections.set(socket, connection);
     const userConnections = this.#userConnections.get(userId) ?? new Set<ChatConnection>();
     userConnections.add(connection);

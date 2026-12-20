@@ -388,7 +388,7 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
   heartbeat.unref();
 
   function onConnection(socket: WebSocket, auth: AuthContext): void {
-    const connection = hub.add(socket, auth.userId, auth.deviceId);
+    const connection = hub.add(socket, auth.userId, auth.username, auth.deviceId);
     alive.set(socket, true);
     frameLog.set(socket, []);
     recordWsConnection(1);
@@ -583,6 +583,7 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
               relayed = {
                 type: "call.invite",
                 ...base,
+                fromUsername: connection.username,
                 media: frame.media,
                 createdAt: new Date().toISOString(),
               };
@@ -637,6 +638,7 @@ export function createRealtime(options: RealtimeOptions): RealtimeHandle {
                 conversationId: frame.conversationId,
                 callId: frame.callId,
                 media: frame.media,
+                callerName: connection.username,
               };
               void Promise.allSettled([
                 sendIncomingCallFcm(db, config, target),

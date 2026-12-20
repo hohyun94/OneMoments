@@ -378,6 +378,7 @@ describe("fcm push", () => {
       expect(incoming?.body.message.data.kind).toBe("incoming");
       expect(incoming?.body.message.data.conversationId).toBe(conversationId);
       expect(incoming?.body.message.data.media).toBe("audio");
+      expect(incoming?.body.message.data.callerName).toBe(alice.username);
       expect(incoming?.body.message.android).toEqual({ priority: "HIGH", ttl: "35s" });
       expect(JSON.stringify(incoming?.body.message.data)).not.toContain("sdp");
 
@@ -393,6 +394,7 @@ describe("fcm push", () => {
       });
       const invite = await bobSocket.frames.next((frame) => frame.type === "call.invite");
       expect(invite.callId).toBe(callId);
+      expect(invite.fromUsername).toBe(alice.username);
       sendFrame(bobSocket.socket, {
         type: "call.accept",
         conversationId,

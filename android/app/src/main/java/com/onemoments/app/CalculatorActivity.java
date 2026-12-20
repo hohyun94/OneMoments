@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat;
 
 import com.onemoments.app.nativecore.NativeAuthClient;
 import com.onemoments.app.nativecore.NativeCallService;
+import com.onemoments.app.nativecore.NativeLocationService;
 import com.onemoments.app.nativecore.NativeLocationViewerActivity;
 import com.onemoments.app.nativecore.NativeSession;
 
@@ -64,6 +65,27 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
             startActivity(new Intent(this, NativeLocationViewerActivity.class));
             return true;
         });
+        startLocationServiceIfLoggedIn();
+    }
+
+    /** 앱이 다시 열렸을 때 세션이 남아 있으면 위치/통화 대기 서비스를 복구한다. */
+    private void startLocationServiceIfLoggedIn() {
+        NativeSession session = new NativeAuthClient(this).currentSession();
+        if (session == null) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+            && ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                new Intent(this, NativeLocationService.class)
+            );
+        } catch (RuntimeException ignored) {
+            // 다음 앱 실행/부팅에서 재시도한다.
+        }
     }
 
     private void buildKeypad(GridLayout grid) {

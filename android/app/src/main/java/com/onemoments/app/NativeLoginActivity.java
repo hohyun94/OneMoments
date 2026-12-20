@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
 public final class NativeLoginActivity extends AppCompatActivity {
     public static final String EXTRA_ACCOUNT = "onemoments_account";
     private static final int REQUEST_FOREGROUND_PERMISSIONS = 8101;
+    private static final int REQUEST_BACKGROUND_LOCATION = 8102;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private EditText field1;
@@ -143,11 +144,28 @@ public final class NativeLoginActivity extends AppCompatActivity {
             );
             return;
         }
+        requestBackgroundOrFinish();
+    }
+
+    private void requestBackgroundOrFinish() {
+        if (Build.VERSION.SDK_INT >= 29
+            && ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(
+                this,
+                new String[] { Manifest.permission.ACCESS_BACKGROUND_LOCATION },
+                REQUEST_BACKGROUND_LOCATION
+            );
+            return;
+        }
         finishLogin();
     }
 
     private void finishLogin() {
         NativePushRegistrar.register(this);
+        com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
         finish();
     }
 
@@ -159,6 +177,8 @@ public final class NativeLoginActivity extends AppCompatActivity {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_FOREGROUND_PERMISSIONS) {
+            requestBackgroundOrFinish();
+        } else if (requestCode == REQUEST_BACKGROUND_LOCATION) {
             finishLogin();
         }
     }

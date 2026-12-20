@@ -7,6 +7,12 @@
 -keep class org.osmdroid.** { *; }
 -dontwarn org.osmdroid.**
 
+# WorkManager uses a Room-generated WorkDatabase_Impl through reflection.
+# Keep the generated constructor/class after R8 minification.
+-keep class androidx.work.** { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase { <init>(); }
+-dontwarn androidx.work.**
+
 # Add project specific ProGuard rules here.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.

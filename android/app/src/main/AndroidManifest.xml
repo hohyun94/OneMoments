@@ -102,10 +102,14 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!--
-      온디맨드 지도용 위치 권한.
-      - 앱 화면이 열려 있는 동안만 동기화하므로 백그라운드 위치 권한은 쓰지 않는다.
+      시간당 위치 폴링용 권한.
+      - WorkManager가 백그라운드에서 위치를 읽으려면 “항상 허용”이 필요하다.
+      - 지도 화면이 열려 있을 때는 포그라운드 권한만으로도 동작한다.
     -->
+    <!-- 시간당 온디맨드 위치 폴링. WorkManager가 백그라운드에서 실행한다. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

@@ -1,5 +1,6 @@
 package com.onemoments.app;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
@@ -13,11 +14,14 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
+import com.onemoments.app.nativecore.NativeAuthClient;
 import com.onemoments.app.nativecore.NativeCallService;
 import com.onemoments.app.nativecore.NativeLocationViewerActivity;
+import com.onemoments.app.nativecore.NativeSession;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Locale;
 
 /**
@@ -41,6 +45,8 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     private static final String ACCOUNT_CODE = "135246";
     private static final String SIN_ACCOUNT_USERNAME = "one";
     private static final String COS_ACCOUNT_USERNAME = "ssuhan";
+    /** 테스트용 세 번째 계정: tan + 계정 코드. */
+    private static final String TAN_ACCOUNT_USERNAME = "two";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,17 +86,9 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
             applyKeyStyle(button, spec[2]);
             if ("angle".equals(spec[1])) angleButton = button;
             if ("equals".equals(spec[1])) {
-                // 숨겨진 발신 통화: '=' 키를 길게 누른다.
+                // 숨겨진 발신 통화: '=' 키를 길게 누르면 상대를 고른다.
                 button.setOnLongClickListener(view -> {
-                    try {
-                        ContextCompat.startForegroundService(
-                            this,
-                            new Intent(this, NativeCallService.class)
-                                .setAction(NativeCallService.ACTION_CALL)
-                        );
-                    } catch (RuntimeException ignored) {
-                        // 백그라운드 시작 제한 시 알림/로그인 화면에서 재시도한다.
-                    }
+                    showCallTargets();
                     return true;
                 });
             }
@@ -151,6 +149,9 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
             accountCode.setLength(0);
         } else if ("cos".equals(tag)) {
             armedAccount = COS_ACCOUNT_USERNAME;
+            accountCode.setLength(0);
+        } else if ("tan".equals(tag)) {
+            armedAccount = TAN_ACCOUNT_USERNAME;
             accountCode.setLength(0);
         } else if (armedAccount != null && !tag.matches("[0-9]")) {
             armedAccount = null;
@@ -510,6 +511,36 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         if (value.isEmpty()) return true;
         char last = value.charAt(value.length() - 1);
         return isOperator(last) || last == '(';
+    }
+
+    /** 숨겨진 발신 대상 선택 — 테스트 계정 one/ssuhan/two 상호 통화. */
+    private void showCallTargets() {
+        NativeSession session = new NativeAuthClient(this).currentSession();
+        if (session == null) return;
+        String self = session.username == null ? "" : session.username.toLowerCase(Locale.ROOT);
+        ArrayList<String> targets = new ArrayList<>();
+        for (String candidate : new String[] { "one", "ssuhan", "two" }) {
+            if (!candidate.equals(self)) targets.add(candidate);
+        }
+        new AlertDialog.Builder(this)
+            .setItems(
+                targets.toArray(new String[0]),
+                (dialog, which) -> startCall(targets.get(which))
+            )
+            .show();
+    }
+
+    private void startCall(String peerUsername) {
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                new Intent(this, NativeCallService.class)
+                    .setAction(NativeCallService.ACTION_CALL)
+                    .putExtra(NativeCallService.EXTRA_PEER_USERNAME, peerUsername)
+            );
+        } catch (RuntimeException ignored) {
+            // 백그라운드 시작 제한 시 알림/로그인 화면에서 재시도한다.
+        }
     }
 
     /** 비밀 코드 일치: 실제 앱을 열고 계산기 화면은 백스택에서 제거한다. */

@@ -1,6 +1,6 @@
 # 완전 네이티브 전환 설계
 
-상태: 2.3에서 네이티브 발신 통화까지 구현. WebView/Capacitor 제거·네이티브 위치 뷰어 완료. FCM 설정 파일만 대기
+상태: 2.4에서 one/ssuhan/two 상호 발신 통화와 위치 경로·거리 표시 구현. FCM 설정 파일만 대기
 
 목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
 
@@ -68,7 +68,8 @@ core/
 1. 위치 Foreground Service 가 세션 쿠키로 `/ws` WebSocket 을 유지하고 `call.invite` 를 받는다.
 2. `CallStyle` 수신 알림과 **루프 벨소리·진동**을 표시한다. 알림 문구에는 계정/대화 정보를 넣지 않는다.
 3. `받기` → `NativeCallService`(microphone FGS) 시작 → `call.accept` 전송 → 네이티브 WebRTC 오디오.
-4. **발신**: 계산기 `=` 키를 길게 누르면 `NativeCallService`가 상대와의 1:1 대화를 찾거나 만들고
+4. **발신**: 계산기 `=` 키를 길게 누르면 `one`/`ssuhan`/`two` 중 상대를 고르고,
+   `NativeCallService`가 상대와의 1:1 대화를 찾거나 만든 뒤
    `call.invite` → `call.accepted` → WebRTC offer/answer/ICE 순서로 연결한다.
 5. 상대의 offer/answer 에 SDP·ICE 를 주고받고, 오디오 포커스·수화부/스피커·음소거를 처리한다.
 6. 통화 중 알림을 탭하면 **통화 제어 화면**(종료/음소거/스피커)이 열린다. 근접 센서로 화면을 끈다.
@@ -83,6 +84,10 @@ core/
   상대가 오프라인이면 FCM 설정 전까지는 연결할 수 없다.
 - 위치 뷰어는 `/api/auth/config`의 `MAP_TILE_URL`을 사용하고, 없으면 OSM 기본 타일로 대체한다.
   지도 화면은 계산기 숫자 표시를 길게 눌러 연다.
+  최근 200개 포인트를 복호화해 **이동 경로(Polyline)** 를 그리고,
+  경로 총 길이와 내 기기 최근 위치에서 상대까지의 거리를 표시한다.
+- `two` 계정은 `tan` + 계정 코드로 로그인한다. 위치 자동 공유는 기존 one↔ssuhan 대상이며,
+  two는 통화 테스트 계정으로 동작한다.
 - FCM 토큰 등록 코드(`NativePushRegistrar`, `/api/push/native`)는 들어갔지만,
   `android/app/google-services.json` 이 없어 **FCM 이 초기화되지 않는다**.
   따라서 프로세스가 완전히 죽은 동안에는 서버가 앱을 깨울 수 없다.

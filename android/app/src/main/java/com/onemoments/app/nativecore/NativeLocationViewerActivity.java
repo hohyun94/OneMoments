@@ -1,6 +1,9 @@
 package com.onemoments.app.nativecore;
 
-import android.content.Intent;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,9 +25,13 @@ import org.osmdroid.util.GeoPoint;
 import org.osmdroid.util.MapTileIndex;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.Polyline;
 
 import java.io.File;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -45,9 +52,12 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
     private MapView mapView;
     private TextView status;
     private Marker marker;
+    private Polyline pathLine;
+    private LocationManager locationManager;
     private NativeLocationApi api;
     private NativeIdentity identity;
     private volatile boolean destroyed;
+    private boolean firstFix = true;
     private String peerShareId;
 
     private final Runnable refreshRunnable = this::refresh;
@@ -69,6 +79,7 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
         }
         identity = auth.currentIdentity();
         api = new NativeLocationApi(this);
+        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
 
         Configuration.getInstance().load(
             this,
@@ -166,12 +177,12 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
                     setStatus("위치 대기 중");
                     return;
                 }
-                NativeLocationCipher.Location location = latestLocation(shareId);
-                if (location == null) {
+                List<NativeLocationCipher.Location> locations = latestLocations(shareId);
+                if (locations.isEmpty()) {
                     setStatus("위치 대기 중");
                     return;
                 }
-                render(location);
+                render(locations);
             } catch (Exception error) {
                 peerShareId = null;
                 setStatus("위치 동기화 오류");
@@ -206,29 +217,52 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
         return selected;
     }
 
-    private NativeLocationCipher.Location latestLocation(String shareId) throws Exception {
-        JSONArray points = api.points(shareId);
-        JSONObject point = points.optJSONObject(0);
-        if (point == null) return null;
-        JSONObject payload = new JSONObject();
-        payload.put("clientPointId", point.optString("clientPointId"));
-        payload.put("ciphertext", point.optString("ciphertext"));
-        payload.put("nonce", point.optString("nonce"));
-        payload.put("signature", point.optString("signature"));
-        payload.put("keys", point.optJSONArray("keys"));
-        String plaintext = NativeLocationCipher.decrypt(
-            identity,
-            point.optString("authorSigningPublicKey"),
-            shareId,
-            payload.toString()
-        );
-        return NativeLocationCipher.decodeLocation(plaintext);
+    private List<NativeLocationCipher.Location> latestLocations(String shareId) throws Exception {
+        JSONArray points = api.points(shareId, 200);
+        List<NativeLocationCipher.Location> result = new ArrayList<>();
+        for (int index = 0; index < points.length(); index += 1) {
+            JSONObject point = points.optJSONObject(index);
+            if (point == null) continue;
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("clientPointId", point.optString("clientPointId"));
+                payload.put("ciphertext", point.optString("ciphertext"));
+                payload.put("nonce", point.optString("nonce"));
+                payload.put("signature", point.optString("signature"));
+                payload.put("keys", point.optJSONArray("keys"));
+                String plaintext = NativeLocationCipher.decrypt(
+                    identity,
+                    point.optString("authorSigningPublicKey"),
+                    shareId,
+                    payload.toString()
+                );
+                result.add(NativeLocationCipher.decodeLocation(plaintext));
+            } catch (RuntimeException ignored) {
+                // 이 기기 봉투가 없거나 서명이 잘못된 포인트는 건너뛴다.
+            }
+        }
+        Collections.reverse(result);
+        return result;
     }
 
-    private void render(NativeLocationCipher.Location location) {
+    private void render(List<NativeLocationCipher.Location> locations) {
+        if (locations.isEmpty()) return;
+        NativeLocationCipher.Location latest = locations.get(locations.size() - 1);
+        List<GeoPoint> points = new ArrayList<>();
+        for (NativeLocationCipher.Location location : locations) {
+            points.add(new GeoPoint(location.lat, location.lng));
+        }
+        double pathMeters = pathDistance(locations);
+        double selfMeters = distanceFromSelf(latest);
         runOnUiThread(() -> {
             if (destroyed || mapView == null) return;
-            GeoPoint point = new GeoPoint(location.lat, location.lng);
+            if (pathLine == null) {
+                pathLine = new Polyline(mapView);
+                pathLine.setColor(0xCCE53935);
+                pathLine.setWidth(6f);
+                mapView.getOverlays().add(pathLine);
+            }
+            pathLine.setPoints(points);
             if (marker == null) {
                 marker = new Marker(mapView);
                 marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
@@ -240,11 +274,75 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
                 );
                 mapView.getOverlays().add(marker);
             }
-            marker.setPosition(point);
-            mapView.getController().animateTo(point);
+            GeoPoint last = new GeoPoint(latest.lat, latest.lng);
+            marker.setPosition(last);
+            if (firstFix) {
+                firstFix = false;
+                mapView.getController().setZoom(16d);
+                mapView.getController().animateTo(last);
+            }
+            StringBuilder text = new StringBuilder();
+            text.append(formatDistance(pathMeters)).append(" 경로");
+            if (selfMeters >= 0) {
+                text.append(" · 상대까지 ").append(formatDistance(selfMeters));
+            }
+            status.setText(text.toString());
             mapView.invalidate();
-            status.setText("동기화 중");
         });
+    }
+
+    private double pathDistance(List<NativeLocationCipher.Location> locations) {
+        if (locations.size() < 2) return 0;
+        double meters = 0;
+        for (int index = 1; index < locations.size(); index += 1) {
+            NativeLocationCipher.Location from = locations.get(index - 1);
+            NativeLocationCipher.Location to = locations.get(index);
+            meters += haversine(from.lat, from.lng, to.lat, to.lng);
+        }
+        return meters;
+    }
+
+    private double distanceFromSelf(NativeLocationCipher.Location latest) {
+        if (locationManager == null) return -1;
+        boolean fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) return -1;
+        Location best = null;
+        for (String provider : new String[] {
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        }) {
+            try {
+                Location candidate = locationManager.getLastKnownLocation(provider);
+                if (candidate != null && (best == null || candidate.getTime() > best.getTime())) {
+                    best = candidate;
+                }
+            } catch (RuntimeException ignored) {
+                // 권한/프로바이더가 사라진 경우.
+            }
+        }
+        if (best == null) return -1;
+        return haversine(best.getLatitude(), best.getLongitude(), latest.lat, latest.lng);
+    }
+
+    private double haversine(double lat1, double lng1, double lat2, double lng2) {
+        double earth = 6_371_000;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+            + Math.cos(Math.toRadians(lat1))
+            * Math.cos(Math.toRadians(lat2))
+            * Math.sin(dLng / 2)
+            * Math.sin(dLng / 2);
+        return earth * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    private String formatDistance(double meters) {
+        if (meters < 1_000) return Math.max(0, Math.round(meters)) + "m";
+        return String.format(java.util.Locale.US, "%.1fkm", meters / 1_000);
     }
 
     private void setStatus(String text) {

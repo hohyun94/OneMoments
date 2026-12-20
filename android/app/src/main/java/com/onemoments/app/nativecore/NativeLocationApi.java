@@ -64,11 +64,12 @@ public final class NativeLocationApi {
     }
 
     /** 시청 중인 공유의 최근 포인트(내 기기 봉투 포함). */
-    public JSONArray points(String shareId) throws IOException {
+    public JSONArray points(String shareId, int limit) throws IOException {
         try {
+            int safeLimit = Math.max(1, Math.min(500, limit));
             return request(
                 "GET",
-                "/api/location-shares/" + shareId + "/points?limit=1",
+                "/api/location-shares/" + shareId + "/points?limit=" + safeLimit,
                 null
             ).getJSONArray("points");
         } catch (JSONException error) {

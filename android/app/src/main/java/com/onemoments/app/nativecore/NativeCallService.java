@@ -44,6 +44,7 @@ public final class NativeCallService extends Service {
     public static final String EXTRA_CALL_ID = "callId";
     public static final String EXTRA_MEDIA = "media";
     public static final String EXTRA_FROM_DEVICE_ID = "fromDeviceId";
+    public static final String EXTRA_PEER_USERNAME = "peerUsername";
     public static final String EXTRA_ACTIVE = "activeCall";
     public static final String ACTION_FINISHED = "com.onemoments.app.call.FINISHED";
 
@@ -66,6 +67,7 @@ public final class NativeCallService extends Service {
     private String fromDeviceId;
     private String media = "audio";
     private String selfUserId;
+    private String peerUsername;
     private String pendingOffer;
     private String oneShotType;
     private String oneShotReason;
@@ -111,7 +113,7 @@ public final class NativeCallService extends Service {
         if (ACTION_ACCEPT.equals(action)) {
             acceptCall(intent);
         } else if (ACTION_CALL.equals(action)) {
-            startOutgoingCall();
+            startOutgoingCall(intent);
         } else if (ACTION_DECLINE.equals(action)) {
             declineCall(intent);
         } else if (ACTION_END.equals(action)) {
@@ -162,7 +164,7 @@ public final class NativeCallService extends Service {
         handler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
     }
 
-    private void startOutgoingCall() {
+    private void startOutgoingCall(Intent intent) {
         if (activeCallId != null || accepted) return;
         NativeSession session = new NativeAuthClient(this).currentSession();
         if (session == null) {
@@ -170,6 +172,7 @@ public final class NativeCallService extends Service {
             return;
         }
         selfUserId = session.userId;
+        peerUsername = intent.getStringExtra(EXTRA_PEER_USERNAME);
         outgoing = true;
         accepted = true;
         media = "audio";
@@ -195,13 +198,20 @@ public final class NativeCallService extends Service {
         try {
             NativeSession session = new NativeAuthClient(this).currentSession();
             if (session == null) throw new IllegalStateException("Session missing");
-            String peer;
-            if ("one".equalsIgnoreCase(session.username)) {
-                peer = "ssuhan";
-            } else if ("ssuhan".equalsIgnoreCase(session.username)) {
-                peer = "one";
-            } else {
-                throw new IllegalStateException("No call peer");
+            String peer = peerUsername;
+            if (peer == null || peer.trim().isEmpty()) {
+                if ("one".equalsIgnoreCase(session.username)) {
+                    peer = "ssuhan";
+                } else if ("ssuhan".equalsIgnoreCase(session.username)) {
+                    peer = "one";
+                } else if ("two".equalsIgnoreCase(session.username)) {
+                    peer = "one";
+                } else {
+                    throw new IllegalStateException("No call peer");
+                }
+            }
+            if (peer.equalsIgnoreCase(session.username)) {
+                throw new IllegalStateException("Cannot call self");
             }
             String peerUserId = new NativeLocationApi(this).findUserIdByUsername(peer);
             if (peerUserId == null) throw new IllegalStateException("Peer not found");

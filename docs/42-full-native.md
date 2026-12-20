@@ -1,28 +1,28 @@
 # 완전 네이티브 전환 설계
 
-상태: 2.8에서 위치 서비스 foreground 즉시 시작과 앱 재실행 시 서비스 복구를 보강. one/ssuhan/two 상호 통화, 위치 경로·거리, FCM 설정 완료
+상태: 3.0에서 상시 위치 서비스/알림을 제거하고 계산기 비밀 코드 기반 온디맨드 지도 조회로 전환. one/ssuhan/two 통화, FCM, 선택적 위치 경로 표시
 
-목표: WebView/Chat 없이 Android 네이티브로 **백그라운드 위치 공유**와 **음성 통화 수신·수락·거절**을 제공한다.
+목표: WebView/Chat 없이 Android 네이티브로 **온디맨드 위치 조회**와 **음성 통화 수신·수락·거절**을 제공한다.
 
 ## 1. 확정 사항
 
 - 채팅 UI/웹 채팅은 네이티브 앱에서 제거한다.
-- 위치는 `one ↔ ssuhan` 상호 자동 공유, TTL 24시간, 만료 전 자동 갱신.
+- 위치는 `one ↔ ssuhan` 상호 공유, TTL 24시간. **상시 백그라운드 공유는 하지 않는다.**
+- 계산기 비밀 코드 입력 시에만 지도 화면을 열고, 화면이 열려 있는 동안만 동기화한다.
 - 통화는 **음성**만 네이티브로 구현한다. 영상 통화는 후속 범위다.
 - 계산기 셸과 계정 선택 트리거(`sin`/`cos` + 계정 코드)는 유지한다.
 - 기존 앱은 네이티브 단계가 검증될 때까지 유지하고, 마지막 단계에서 WebView/Capacitor를 제거한다.
 
-## 2. 현재 구성 (2.1)
+## 2. 현재 구성 (3.0)
 
 Android 앱은 WebView/Capacitor 없이 동작한다.
 
 - **인증/세션**: 네이티브 OkHttp + 쿠키/CSRF, BouncyCastle X25519/Ed25519, prekey 등록
-- **위치 송신**: 네이티브 Foreground Service가 live share 생성 → 시청자 기기 봉투로 좌표 암호화 → POST
-- **위치 수신**: osmdroid MapView + 네이티브 복호화. 계산기 숫자 표시를 길게 누르면 열린다.
-- **통화 대기**: 위치 서비스가 `/ws` WebSocket을 유지하고 `call.invite` 수신
-- **통화 미디어**: 네이티브 WebRTC 오디오, CallStyle 알림, full-screen 수락/거절, 통화 중 제어 화면
-- **FCM**: `google-services.json`과 서버 `FCM_SERVICE_ACCOUNT` 설정 완료. 토큰 발급/등록 검증 단계
-- **제거됨**: `MainActivity`, Capacitor 플러그인, WebView assets, Cordova 설정
+- **온디맨드 위치**: 지도 화면이 열려 있는 동안 일반 서비스로 live share 생성 → 봉투 암호화 → POST
+- **위치 수신**: osmdroid MapView + 네이티브 복호화. 계산기 비밀 코드 `2580 + =`로 연다.
+- **통화**: FCM/WS 시그널링, 네이티브 WebRTC 오디오, CallStyle 알림, full-screen 수락/거절
+- **FCM**: `google-services.json`과 서버 `FCM_SERVICE_ACCOUNT` 설정 완료
+- **제거됨**: `MainActivity`, Capacitor 플러그인, WebView assets, Cordova 설정, 상시 위치 알림
 
 남은 제약은 **FCM 설정 파일**, **실제 계정 E2E 검증**이다.
 
@@ -31,7 +31,7 @@ Android 앱은 WebView/Capacitor 없이 동작한다.
 ```text
 app/
   ui/            계산기 셸, 로그인, 최소 통화 화면, 권한/설정
-  service/       Foreground Service, BootReceiver, 알림
+  service/       온디맨드 위치 동기화, 알림
   call/          FCM/WS 시그널링, CallStyle, WebRTC 오디오
 core/
   auth/          로그인, 세션/CSRF, 기기 등록, 토큰 저장
@@ -41,7 +41,7 @@ core/
 ```
 
 - UI는 계산기 셸과 계정 선택만 담당한다.
-- 서비스는 UI가 없어도 독립적으로 위치/통화 대기를 유지한다.
+- 위치 서비스는 지도 화면이 열려 있는 동안만 실행되며, 백그라운드 상시 실행/알림을 만들지 않는다.
 - WebView, Capacitor, 웹 번들은 최종 산출물에서 제거한다.
 
 ## 4. 인증·키
@@ -53,19 +53,19 @@ core/
 5. E2E 개인키는 Android Keystore로 보호한다.
 6. 세션 만료/기기 폐기 시 재로그인 알림을 띄운다.
 
-## 5. 위치 흐름
+## 5. 위치 흐름 (3.0 온디맨드)
 
-1. Foreground Service 시작(부팅/로그인 후).
-2. `one ↔ ssuhan` 공유 세션을 생성하거나 기존 24시간 공유를 재사용한다.
-3. FusedLocationProvider로 위치를 수집한다(간격/거리 필터).
-4. 시청자 기기의 공개키 봉투로 좌표를 암호화한다.
-5. 30초 간격으로 전송하고, 만료 전 자동 갱신한다.
-6. 네트워크/세션 실패는 지수 백오프로 재시도한다.
-7. 서비스 알림은 중립 문구로 유지한다(Android 필수).
+1. 계산기에서 비밀 코드(`2580 + =`, 빌드 시 변경 가능)를 입력한다.
+2. `NativeLocationViewerActivity`가 열리고, 화면이 살아 있는 동안만 `NativeLocationService`를 일반 서비스로 시작한다.
+3. `one ↔ ssuhan` 공유 세션을 생성하거나 기존 24시간 공유를 재사용한다.
+4. 위치를 수집해 시청자 기기의 공개키 봉투로 암호화하고 서버에 전송한다.
+5. 서버의 최근 200개 포인트를 복호화해 상대의 이동 경로·최근 위치를 표시한다.
+6. 지도 화면을 닫으면 서비스를 중지한다. **백그라운드 수집/상시 알림은 없다.**
+7. 상대가 앱을 열어 갱신하지 않았다면 마지막으로 저장된 위치가 표시된다.
 
 ## 6. 통화 흐름 (2.0 구현)
 
-1. 위치 Foreground Service 가 세션 쿠키로 `/ws` WebSocket 을 유지하고 `call.invite` 를 받는다.
+1. 앱이 열려 있으면 `NativeLocationService`가 `/ws` WebSocket 을 유지하고, 닫혀 있으면 FCM 푸시가 수신 통화를 깨운다.
 2. `CallStyle` 수신 알림과 **루프 벨소리·진동**을 표시한다. 알림에는 발신자 계정명과
    수신/통화 상태만 넣고 메시지 내용·대화 정보는 넣지 않는다.
 3. `받기` → `NativeCallService`(microphone FGS) 시작 → `call.accept` 전송 → 네이티브 WebRTC 오디오.
@@ -75,7 +75,7 @@ core/
 5. 상대의 offer/answer 에 SDP·ICE 를 주고받고, 오디오 포커스·수화부/스피커·음소거를 처리한다.
 6. 통화 중 알림을 탭하면 **통화 제어 화면**(종료/음소거/스피커)이 열린다. 근접 센서로 화면을 끈다.
 7. `거절`/`종료`/`취소` 는 `call.decline`/`call.end`/`call.cancel` 로 서버 call log 에 기록한다.
-8. 통화가 끝나면 통화 서비스와 제어 화면만 종료되고 위치 공유 서비스는 계속 유지된다.
+8. 통화가 끝나면 통화 서비스와 제어 화면만 종료된다.
 
 ### 2.0 제약
 
@@ -86,7 +86,7 @@ core/
 - 네이티브 발신은 계산기 `=` 키를 길게 눌러 시작한다.
   상대가 오프라인이면 `/api/call/targets`에서 고른 기기로 FCM을 보내 깨운다.
 - 위치 뷰어는 `/api/auth/config`의 `MAP_TILE_URL`을 사용하고, 없으면 OSM 기본 타일로 대체한다.
-  지도 화면은 계산기 숫자 표시를 길게 눌러 연다.
+  지도 화면은 계산기 비밀 코드 `2580 + =`로 연다.
   최근 200개 포인트를 복호화해 **이동 경로(Polyline)** 를 그리고,
   경로 총 길이와 내 기기 최근 위치에서 상대까지의 거리를 표시한다.
 - `two` 계정은 `tan` + 계정 코드로 로그인한다. 위치 자동 공유는 기존 one↔ssuhan 대상이며,
@@ -103,12 +103,12 @@ core/
 
 ## 7. Android 제약
 
-- 백그라운드 위치는 **Foreground Service + 상시 알림**이 필수다.
-- `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `RECORD_AUDIO` 권한이 필요하다.
+- **온디맨드 위치만 사용한다.** 상시 백그라운드 위치는 Foreground Service + 상시 알림이 필수이므로 사용하지 않는다.
+- `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`(통화), `RECORD_AUDIO` 권한이 필요하다.
 - Android 14+ full-screen intent는 통화 앱 요건을 확인해야 한다. 기본 정책에서 거부되면
   잠금 화면 full-screen 대신 heads-up 알림으로 표시되며, 사용자가 설정에서 허용할 수 있다.
-- OEM 배터리 최적화 예외, 부팅 자동 시작, Doze 대응이 필요하다.
-- 완전 무음/무표시 백그라운드는 불가능하다. 알림 문구/아이콘만 중립화한다.
+- OEM 배터리 최적화는 지도 화면이 열려 있는 동안의 동기화에 영향을 줄 수 있다.
+- 위치 사용 중에는 Android의 위치 표시(초록 점/아이콘)가 나타난다. 이는 앱이 숨길 수 없다.
 
 ## 8. 보안
 

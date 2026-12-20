@@ -60,11 +60,6 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         GridLayout grid = findViewById(R.id.calculator_keys);
         buildKeypad(grid);
         render();
-        // 숨겨진 위치 뷰어: 계산기 숫자 표시를 길게 누른다.
-        display.setOnLongClickListener(view -> {
-            startActivity(new Intent(this, NativeLocationViewerActivity.class));
-            return true;
-        });
         startLocationServiceIfLoggedIn();
     }
 
@@ -479,6 +474,15 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         if (expression.length() == 0 || justEvaluated) return;
 
         String input = expression.toString();
+        if (input.equals(secretCode())) {
+            expression.setLength(0);
+            history = "";
+            justEvaluated = false;
+            secretBuffer.setLength(0);
+            render();
+            startActivity(new Intent(this, NativeLocationViewerActivity.class));
+            return;
+        }
         try {
             double value = ScientificExpression.evaluate(input, degrees);
             String result = format(value);

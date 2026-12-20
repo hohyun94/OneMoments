@@ -1,31 +1,19 @@
 package com.onemoments.app.nativecore;
 
 import android.Manifest;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Looper;
 
-import com.onemoments.app.R;
-
 import androidx.annotation.Nullable;
-import androidx.core.app.NotificationCompat;
-import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
-
-import com.onemoments.app.CalculatorActivity;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -39,14 +27,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 네이티브 위치 공유 Foreground Service.
+ * 온디맨드 네이티브 위치 동기화 서비스.
  *
- * 로그인 세션과 one/ssuhan 연락처를 사용해 24시간 공유를 자동 생성/재사용하고,
- * 위치를 v1 E2E 봉투로 암호화해 전송한다. Android 정책상 상시 알림이 표시된다.
+ * 로그인 세션과 one/ssuhan 연락처를 사용해 공유를 생성/재사용하고,
+ * 위치를 v1 E2E 봉투로 암호화해 전송한다. 상시 Foreground Service가 아니라
+ * 지도 화면이 열려 있는 동안만 실행되며 알림을 만들지 않는다.
  */
 public final class NativeLocationService extends Service implements LocationListener {
-    private static final String CHANNEL_ID = "onemoments_native_sync";
-    private static final int NOTIFICATION_ID = 7101;
     private static final long PUSH_INTERVAL_MS = 30_000L;
     private static final long RENEW_BEFORE_MS = 60 * 60 * 1000L;
     private static final int SHARE_TTL_MINUTES = 24 * 60;
@@ -69,19 +56,12 @@ public final class NativeLocationService extends Service implements LocationList
     @Override
     public void onCreate() {
         super.onCreate();
-        createChannel();
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        // startForegroundService()는 5초 안에 startForeground()를 요구한다.
-        // Keystore/세션 복호화보다 먼저 foreground를 올린다.
         if (!hasLocationPermission()) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        if (!startLocationForeground()) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -92,7 +72,6 @@ public final class NativeLocationService extends Service implements LocationList
         shareId = null;
         shareExpiresAt = 0;
         if (session == null || identity == null) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -102,7 +81,7 @@ public final class NativeLocationService extends Service implements LocationList
             running = true;
             startLocationUpdates();
         }
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     private boolean hasLocationPermission() {
@@ -110,26 +89,6 @@ public final class NativeLocationService extends Service implements LocationList
             == PackageManager.PERMISSION_GRANTED
             || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
             == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private boolean startLocationForeground() {
-        try {
-            Notification value = notification();
-            if (Build.VERSION.SDK_INT >= 29) {
-                ServiceCompat.startForeground(
-                    this,
-                    NOTIFICATION_ID,
-                    value,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                );
-            } else {
-                startForeground(NOTIFICATION_ID, value);
-            }
-            return true;
-        } catch (RuntimeException error) {
-            // 권한/백그라운드 시작 제한 시 앱을 죽이지 않고 서비스만 내린다.
-            return false;
-        }
     }
 
     @Override
@@ -316,40 +275,7 @@ public final class NativeLocationService extends Service implements LocationList
         }
     }
 
-    private Notification notification() {
-        Intent open = new Intent(this, CalculatorActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            open,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(getString(R.string.native_sync_title))
-            .setContentText(getString(R.string.native_sync_active))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setContentIntent(pendingIntent)
-            .setOngoing(true)
-            .setSilent(true)
-            .build();
-    }
-
-    private void createChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager == null || manager.getNotificationChannel(CHANNEL_ID) != null) return;
-        NotificationChannel channel = new NotificationChannel(
-            CHANNEL_ID,
-            "동기화",
-            NotificationManager.IMPORTANCE_LOW
-        );
-        channel.setSound(null, null);
-        manager.createNotificationChannel(channel);
-    }
-
-    /** 위치 서비스가 살아 있는 동안 통화 초대를 받는 WebSocket 을 유지한다. */
+    /** 앱 화면이 열려 있는 동안 통화 초대를 받는 WebSocket 을 유지한다. */
     private void startCallSignaling() {
         if (session == null) return;
         if (callSignaling != null && session.userId.equals(callSignalingUserId)) return;

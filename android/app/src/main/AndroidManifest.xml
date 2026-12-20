@@ -65,25 +65,16 @@
             </intent-filter>
         </service>
 
-        <!-- 네이티브 위치 공유(포그라운드 서비스) -->
+        <!-- 온디맨드 위치 동기화. 지도 화면이 열려 있는 동안만 일반 서비스로 실행한다. -->
         <service
             android:name=".nativecore.NativeLocationService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
+            android:exported="false" />
 
         <!-- 네이티브 음성 통화. 수락/거절 알림 액션에서만 시작한다. -->
         <service
             android:name=".nativecore.NativeCallService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
-
-        <receiver
-            android:name=".nativecore.NativeBootReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
     </application>
 
     <!-- Permissions -->
@@ -95,11 +86,9 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- 네이티브 위치 공유 Foreground Service -->
+    <!-- 음성 통화 Foreground Service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -113,13 +102,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!--
-      실시간 위치 공유(백그라운드) 권한.
-      - COARSE/FINE/FOREGROUND_SERVICE(+_LOCATION)/POST_NOTIFICATIONS 를 직접 선언한다.\r\n      - ACCESS_BACKGROUND_LOCATION 은 앱 매니페스트에 직접 선언해야 하며,
-        Google Play 는 "사용자에게 명확히 고지 + 앱 내 기능으로 정당화" 를 요구한다.
-        (docs/41-native-wrapper.md 참고)
+      온디맨드 지도용 위치 권한.
+      - 앱 화면이 열려 있는 동안만 동기화하므로 백그라운드 위치 권한은 쓰지 않는다.
     -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

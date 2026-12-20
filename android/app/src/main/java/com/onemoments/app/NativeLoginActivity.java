@@ -16,7 +16,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.onemoments.app.nativecore.NativeAuthClient;
-import com.onemoments.app.nativecore.NativeLocationService;
+import com.onemoments.app.nativecore.NativePushRegistrar;
 import com.onemoments.app.nativecore.NativeSession;
 
 import java.util.ArrayList;
@@ -29,12 +29,11 @@ import java.util.concurrent.Executors;
  *
  * 화면 문구 없이 입력 4개와 화살표만 표시한다.
  * 1/2/4번은 가짜, 3번은 비밀번호. 계정은 계산기의 sin/cos 트리거에서 전달받는다.
- * 로그인 성공 시 위치 Foreground Service를 시작하고 화면을 닫는다.
+ * 로그인 성공 후에는 백그라운드 서비스를 띄우지 않고, 통화용 푸시 등록만 갱신한다.
  */
 public final class NativeLoginActivity extends AppCompatActivity {
     public static final String EXTRA_ACCOUNT = "onemoments_account";
     private static final int REQUEST_FOREGROUND_PERMISSIONS = 8101;
-    private static final int REQUEST_BACKGROUND_LOCATION = 8102;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private EditText field1;
@@ -144,34 +143,11 @@ public final class NativeLoginActivity extends AppCompatActivity {
             );
             return;
         }
-        requestBackgroundOrStart();
+        finishLogin();
     }
 
-    private void requestBackgroundOrStart() {
-        if (Build.VERSION.SDK_INT >= 29
-            && ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION
-            ) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(
-                this,
-                new String[] { Manifest.permission.ACCESS_BACKGROUND_LOCATION },
-                REQUEST_BACKGROUND_LOCATION
-            );
-            return;
-        }
-        startServiceAndFinish();
-    }
-
-    private void startServiceAndFinish() {
-        try {
-            ContextCompat.startForegroundService(
-                this,
-                new Intent(this, NativeLocationService.class)
-            );
-        } catch (Exception ignored) {
-            // 백그라운드 시작 제한 시 다음 실행/부팅에서 재시도한다.
-        }
+    private void finishLogin() {
+        NativePushRegistrar.register(this);
         finish();
     }
 
@@ -183,9 +159,7 @@ public final class NativeLoginActivity extends AppCompatActivity {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_FOREGROUND_PERMISSIONS) {
-            requestBackgroundOrStart();
-        } else if (requestCode == REQUEST_BACKGROUND_LOCATION) {
-            startServiceAndFinish();
+            finishLogin();
         }
     }
 

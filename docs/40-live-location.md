@@ -88,5 +88,12 @@ pnpm build
 pnpm location:cleanup
 ```
 
-운영에서는 cron/systemd timer 등으로 하루 1회 실행한다.
+운영 앱은 `scripts/start.mjs` 가 시작 60초 뒤 1회, 이후 `LOCATION_CLEANUP_INTERVAL_HOURS`
+(기본 24시간)마다 같은 스크립트를 자식 프로세스로 실행한다. 별도 cron 이 없어도 된다.
+
+## APK 배포
+
+`android-apk` 볼륨이 비어 있으면 운영 컨테이너가 시작할 때 GitHub release
+(`android-3.1-22`)의 `latest.json`과 APK를 내려받아 볼륨을 채운다. 이미 파일이 있으면
+건너뛴다. `ANDROID_RELEASE_BOOTSTRAP=false` 로 끌 수 있다.
 

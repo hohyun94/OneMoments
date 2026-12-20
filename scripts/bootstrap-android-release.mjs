@@ -3,7 +3,7 @@ import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises
 import path from "node:path";
 
 const DEFAULT_RELEASE_BASE =
-  "https://github.com/hohyun94/OneMoments/releases/download/android-3.1-22";
+  "https://github.com/hohyun94/OneMoments/releases/download/android-3.2-23";
 
 async function exists(file) {
   try {
@@ -27,7 +27,7 @@ export async function bootstrapAndroidRelease() {
   const manifestUrl =
     process.env.ANDROID_RELEASE_MANIFEST_URL ?? `${releaseBase}/latest.json`;
   const apkUrl =
-    process.env.ANDROID_RELEASE_APK_URL ?? `${releaseBase}/onemoments-3.1-calculator.apk`;
+    process.env.ANDROID_RELEASE_APK_URL ?? `${releaseBase}/onemoments-3.2-calculator.apk`;
 
   const manifestPath = path.join(dir, "latest.json");
   try {
@@ -46,7 +46,13 @@ export async function bootstrapAndroidRelease() {
       throw new Error("invalid Android release manifest");
     }
     const apkPath = path.join(dir, manifest.file);
-    if ((await exists(manifestPath)) && (await exists(apkPath))) {
+    const localManifest = await readFile(manifestPath, "utf8")
+      .then((text) => JSON.parse(text))
+      .catch(() => null);
+    if (
+      localManifest?.versionCode === manifest.versionCode &&
+      (await exists(apkPath))
+    ) {
       return;
     }
 

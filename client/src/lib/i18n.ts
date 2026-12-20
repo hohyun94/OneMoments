@@ -607,6 +607,8 @@ const ko: Dictionary = {
   "live.osApple": "Find My 안내",
   "live.decryptFailed": "이 기기에서는 이 위치를 읽을 수 없습니다.",
   "live.failed": "공유를 시작하지 못했습니다.",
+  "live.addressNote":
+    "주소는 좌표를 OpenStreetMap 지오코딩 서비스로 전송해 표시합니다. 실패하면 좌표만 표시됩니다.",
   "live.background": "화면이 꺼져도 유지",
   "live.backgroundNote": "권한이 필요합니다.",
   "live.backgroundNotify": "실행 중",
@@ -1705,6 +1707,8 @@ const en: Dictionary = {
   "live.osApple": "About Find My",
   "live.decryptFailed": "This device cannot read this location.",
   "live.failed": "Could not start sharing.",
+  "live.addressNote":
+    "The address is resolved by sending the coordinates to the OpenStreetMap geocoding service. If it fails, only coordinates are shown.",
   "live.background": "Keep running with the screen off",
   "live.backgroundNote": "Permission required.",
   "live.backgroundNotify": "Running",

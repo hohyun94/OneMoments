@@ -29,12 +29,35 @@ import {
   type LivePoint,
 } from "../lib/liveLocation.ts";
 import { formatAccuracy, formatCoordinates, locationMapLink } from "../lib/location.ts";
+import { reverseGeocode } from "../lib/reverseGeocode.ts";
 import type { ContactView } from "../types.ts";
 
 const TTL_OPTIONS = [15, 60, 480, 1440] as const;
 /** 위치 전송 간격(ms). 서버 한도(120/분)보다 훨씬 느리게 유지한다. */
 const PUSH_INTERVAL_MS = 30_000;
 const POLL_INTERVAL_MS = 15_000;
+
+/** 좌표가 바뀔 때만 브라우저에서 역지오코딩한다(서버에는 좌표를 보내지 않는다). */
+function useReverseGeocode(
+  lat: number | undefined,
+  lng: number | undefined,
+  locale: string,
+): string | null {
+  const [address, setAddress] = useState<string | null>(null);
+  useEffect(() => {
+    if (lat === undefined || lng === undefined) {
+      setAddress(null);
+      return;
+    }
+    const controller = new AbortController();
+    setAddress(null);
+    void reverseGeocode(lat, lng, { locale, signal: controller.signal }).then((value) => {
+      if (!controller.signal.aborted) setAddress(value);
+    });
+    return () => controller.abort();
+  }, [lat, lng, locale]);
+  return address;
+}
 
 /** 남은 시간을 로케일 표기로 표시한다(예: "13분 후"). */
 function formatRemaining(expiresAt: string, locale: string): string {
@@ -70,6 +93,8 @@ export function LiveLocationPage() {
     at: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const myAddress = useReverseGeocode(myLocation?.lat, myLocation?.lng, locale);
+  const receivedAddress = useReverseGeocode(decrypted?.lat, decrypted?.lng, locale);
 
   const sharesQuery = useQuery({
     queryKey: ["live-shares"],
@@ -452,6 +477,14 @@ export function LiveLocationPage() {
                   <p className="mt-1 font-mono text-[11px] text-zinc-700">
                     {formatCoordinates(myLocation)} · {formatAccuracy(myLocation.accuracy)}
                   </p>
+                  {myAddress ? (
+                    <p
+                      className="mt-1 text-xs font-medium text-accent-800"
+                      data-testid="live-my-address"
+                    >
+                      {myAddress}
+                    </p>
+                  ) : null}
                   {pushedAt ? (
                     <p className="text-[11px] text-zinc-500">
                       {t("live.updated", { time: formatRelativeTime(pushedAt, Date.now(), locale) })}
@@ -468,6 +501,14 @@ export function LiveLocationPage() {
                       <p className="font-mono text-sm text-zinc-800" data-testid="live-coordinates">
                         {formatCoordinates(decrypted)}
                       </p>
+                      {receivedAddress ? (
+                        <p
+                          className="mt-1 text-sm font-medium text-zinc-900"
+                          data-testid="live-address"
+                        >
+                          {receivedAddress}
+                        </p>
+                      ) : null}
                       <p className="text-[11px] text-zinc-500">
                         {formatAccuracy(decrypted.accuracy)} ·{" "}
                         {formatRelativeTime(decrypted.at, Date.now(), locale)}
@@ -492,6 +533,9 @@ export function LiveLocationPage() {
                       {copied ? t("live.copied") : t("live.copyLink")}
                     </button>
                   </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-zinc-400">
+                    {t("live.addressNote")}
+                  </p>
                 </div>
               ) : (
                 <p className="text-xs text-zinc-500">{t("live.noPoints")}</p>

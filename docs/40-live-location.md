@@ -91,9 +91,17 @@ pnpm location:cleanup
 운영 앱은 `scripts/start.mjs` 가 시작 60초 뒤 1회, 이후 `LOCATION_CLEANUP_INTERVAL_HOURS`
 (기본 24시간)마다 같은 스크립트를 자식 프로세스로 실행한다. 별도 cron 이 없어도 된다.
 
+## 주소 표시
+
+- 웹 `/live`: 복호화한 좌표를 브라우저에서 OpenStreetMap Nominatim 으로 역지오코딩해
+  `시/도 + 구 + 동 + 도로명`을 함께 표시한다. 서버에는 좌표를 보내지 않는다.
+  Nominatim 으로 좌표가 전송되므로 화면에 안내 문구를 표시하고, 실패 시 좌표만 남긴다.
+- Android 지도: `Geocoder` 로 같은 주소를 비동기 조회한다. Geocoder 가 없거나 실패하면
+  `주소 확인 불가`를 표시하고 기존 좌표/지도 표시는 유지한다.
+
 ## APK 배포
 
-`android-apk` 볼륨이 비어 있으면 운영 컨테이너가 시작할 때 GitHub release
-(`android-3.1-22`)의 `latest.json`과 APK를 내려받아 볼륨을 채운다. 이미 파일이 있으면
-건너뛴다. `ANDROID_RELEASE_BOOTSTRAP=false` 로 끌 수 있다.
+`android-apk` 볼륨이 비어 있거나 최신 release 버전과 다르면 운영 컨테이너가 시작할 때
+GitHub release (`android-3.2-23`)의 `latest.json`과 APK를 내려받아 볼륨을 채운다.
+`ANDROID_RELEASE_BOOTSTRAP=false` 로 끌 수 있다.
 

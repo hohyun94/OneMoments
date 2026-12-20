@@ -16,4 +16,7 @@
     <string name="native_sync_active">데이터 동기화 중</string>
     <string name="native_sync_waiting">데이터 대기 중</string>
     <string name="native_sync_error">동기화 오류</string>
+    <string name="native_location_address_loading">주소 확인 중…</string>
+    <string name="native_location_address_unavailable">주소 확인 불가</string>
+
 </resources>

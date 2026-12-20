@@ -3,6 +3,8 @@ package com.onemoments.app.nativecore;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.Address;
+import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationManager;
 import android.os.Bundle;
@@ -29,10 +31,13 @@ import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Polyline;
 
 import java.io.File;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -52,6 +57,7 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
 
     private MapView mapView;
     private TextView status;
+    private TextView addressView;
     private Marker marker;
     private Polyline pathLine;
     private LocationManager locationManager;
@@ -60,6 +66,7 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
     private volatile boolean destroyed;
     private boolean firstFix = true;
     private String peerShareId;
+    private String lastAddressKey;
 
     private final Runnable refreshRunnable = this::refresh;
 
@@ -96,6 +103,7 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
 
         mapView = findViewById(R.id.native_location_map);
         status = findViewById(R.id.native_location_status);
+        addressView = findViewById(R.id.native_location_address);
         mapView.setTileSource(tileSource(FALLBACK_TILE_URL));
         mapView.setMultiTouchControls(true);
         mapView.getController().setZoom(16d);
@@ -317,8 +325,61 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
                 text.append(" · 상대까지 ").append(formatDistance(selfMeters));
             }
             status.setText(text.toString());
+            updateAddress(latest.lat, latest.lng);
             mapView.invalidate();
         });
+    }
+
+    /** Android Geocoder 로 좌표를 도로명/동 주소로 바꾼다. 실패하면 좌표만 유지한다. */
+    private void updateAddress(double lat, double lng) {
+        String key = String.format(Locale.US, "%.4f,%.4f", lat, lng);
+        if (key.equals(lastAddressKey)) return;
+        lastAddressKey = key;
+        runOnUiThread(() -> {
+            if (!destroyed && addressView != null) {
+                addressView.setText(R.string.native_location_address_loading);
+            }
+        });
+        executor.execute(() -> {
+            String label = null;
+            try {
+                if (Geocoder.isPresent()) {
+                    Geocoder geocoder = new Geocoder(this, Locale.KOREAN);
+                    List<Address> addresses = geocoder.getFromLocation(lat, lng, 1);
+                    if (addresses != null && !addresses.isEmpty()) {
+                        label = formatAddress(addresses.get(0));
+                    }
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // 네트워크/지오코더가 없으면 좌표만 표시한다.
+            }
+            String resolved = label;
+            runOnUiThread(() -> {
+                if (destroyed || addressView == null) return;
+                addressView.setText(
+                    resolved == null
+                        ? getString(R.string.native_location_address_unavailable)
+                        : resolved
+                );
+            });
+        });
+    }
+
+    private String formatAddress(Address address) {
+        String line = address.getAddressLine(0);
+        if (line != null && !line.trim().isEmpty()) return line.trim();
+        LinkedHashSet<String> parts = new LinkedHashSet<>();
+        addPart(parts, address.getAdminArea());
+        addPart(parts, address.getLocality());
+        addPart(parts, address.getSubAdminArea());
+        addPart(parts, address.getSubLocality());
+        addPart(parts, address.getThoroughfare());
+        addPart(parts, address.getSubThoroughfare());
+        return String.join(" ", parts);
+    }
+
+    private void addPart(LinkedHashSet<String> parts, String value) {
+        if (value != null && !value.trim().isEmpty()) parts.add(value.trim());
     }
 
     private double pathDistance(List<NativeLocationCipher.Location> locations) {

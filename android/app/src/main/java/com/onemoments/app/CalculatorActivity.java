@@ -1,7 +1,9 @@
 package com.onemoments.app;
 
+import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -531,6 +533,10 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     }
 
     private void startCall(String peerUsername) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
         try {
             ContextCompat.startForegroundService(
                 this,

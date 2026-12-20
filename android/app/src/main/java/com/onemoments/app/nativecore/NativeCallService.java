@@ -168,12 +168,6 @@ public final class NativeCallService extends Service {
 
     private void startOutgoingCall(Intent intent) {
         if (activeCallId != null || accepted) return;
-        NativeSession session = new NativeAuthClient(this).currentSession();
-        if (session == null) {
-            stopSelf();
-            return;
-        }
-        selfUserId = session.userId;
         peerUsername = intent.getStringExtra(EXTRA_PEER_USERNAME);
         outgoing = true;
         accepted = true;
@@ -181,11 +175,18 @@ public final class NativeCallService extends Service {
         callId = UUID.randomUUID().toString();
         conversationId = "outgoing";
         activeCallId = callId;
+        // startForegroundService() 직후 5초 안에 startForeground 해야 한다.
         if (!startCallForeground()) {
             activeCallId = null;
             stopSelf();
             return;
         }
+        NativeSession session = new NativeAuthClient(this).currentSession();
+        if (session == null) {
+            cleanup();
+            return;
+        }
+        selfUserId = session.userId;
         acquireAudioFocus();
         acquireWakeLock();
         signaling = new NativeCallSignaling(this, signalingListener);

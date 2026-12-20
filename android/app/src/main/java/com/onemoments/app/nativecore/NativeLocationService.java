@@ -9,6 +9,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -19,6 +20,7 @@ import android.os.Looper;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 import com.onemoments.app.CalculatorActivity;
@@ -75,7 +77,6 @@ public final class NativeLocationService extends Service implements LocationList
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(NOTIFICATION_ID, notification());
         authClient = new NativeAuthClient(this);
         api = new NativeLocationApi(this);
         session = authClient.currentSession();
@@ -86,6 +87,14 @@ public final class NativeLocationService extends Service implements LocationList
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (!hasLocationPermission()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!startLocationForeground()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         NativePushRegistrar.register(this);
         startCallSignaling();
         if (!running) {
@@ -93,6 +102,33 @@ public final class NativeLocationService extends Service implements LocationList
             startLocationUpdates();
         }
         return START_STICKY;
+    }
+
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED
+            || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean startLocationForeground() {
+        try {
+            Notification value = notification();
+            if (Build.VERSION.SDK_INT >= 29) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    value,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                );
+            } else {
+                startForeground(NOTIFICATION_ID, value);
+            }
+            return true;
+        } catch (RuntimeException error) {
+            // 권한/백그라운드 시작 제한 시 앱을 죽이지 않고 서비스만 내린다.
+            return false;
+        }
     }
 
     @Override

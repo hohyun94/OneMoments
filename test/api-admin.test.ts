@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestContext, resetDatabase, type TestContext } from "./support/context.js";
 import { createIdentity } from "./support/crypto.js";
 import { TestClient } from "./support/http.js";
+import { cleanupExpiredLocationShares } from "../src/services/locationShares.js";
+import { locationShares } from "../src/db/schema.js";
 
 const adminUsername = `admin${randomUUID().slice(0, 8)}`;
 const adminPassword = "password-12345";
@@ -96,6 +98,30 @@ describe("admin console", () => {
     expect(detail.body.viewers.map((item: { username: string }) => item.username)).toContain(
       adminUsername,
     );
+
+    const enrolled = await adminClient.request(
+      "POST",
+      "/api/admin/location-shares/enroll",
+    );
+    expect(enrolled.status).toBe(200);
+    expect(enrolled.body.shares).toBeGreaterThanOrEqual(1);
+    expect(enrolled.body.admins).toBeGreaterThanOrEqual(1);
+  });
+
+  it("cleans up expired location shares and their cascaded points", async () => {
+    const alice = await registerAccount("alice");
+    const bob = await registerAccount("bob");
+    const created = await alice.client.request("POST", "/api/location-shares", {
+      body: { viewerUserIds: [bob.userId], ttlMinutes: 5 },
+    });
+    expect(created.status).toBe(201);
+
+    const result = await cleanupExpiredLocationShares(ctx.db, {
+      olderThan: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    expect(result.deleted).toBeGreaterThanOrEqual(1);
+    const remaining = await ctx.db.select({ id: locationShares.id }).from(locationShares);
+    expect(remaining).toHaveLength(0);
   });
 
   it("returns aggregate and per-user metadata without secrets", async () => {

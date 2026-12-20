@@ -63,9 +63,10 @@ public class NativeCoreAndroidTest {
             context,
             "conversation-test",
             "call-test",
+            "테스트 발신자",
             false,
             false,
-            0
+            System.currentTimeMillis()
         );
         assertNotNull(notification);
         assertEquals(Notification.CATEGORY_CALL, notification.category);
@@ -89,6 +90,7 @@ public class NativeCoreAndroidTest {
             "conversation-test",
             "call-test",
             "audio",
+            "테스트 발신자",
             null
         );
         NotificationManager manager = context.getSystemService(NotificationManager.class);

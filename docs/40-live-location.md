@@ -62,3 +62,31 @@
 - 소유자가 중지하면 `revoked_at` 이 채워지고 즉시 목록에서 빠진다.
 - 지점 암호문은 세션 종료 후에도 남는다(수신자는 계속 열람 가능). 완전 삭제가 필요하면
   세션 삭제 시 `ON DELETE CASCADE` 로 함께 지운다.
+
+## 관리자 열람
+
+- `ADMIN_USERNAMES` 계정은 **새 공유를 만들 때** viewer 로 자동 포함된다.
+- 기존 공유는 관리자 콘솔의 `위치` 탭에서 **기존 공유에 관리자 추가**를 누르면
+  활성 공유의 viewer 목록에 관리자 계정이 추가된다. 이미 저장된 point 에는 관리자
+  봉투가 없으므로, **이후 전송되는 point 부터** 관리자 기기에서 복호화된다.
+- 추가 작업은 `location.admins_enrolled` 감사 로그로 기록된다.
+
+## Android 백그라운드 갱신
+
+- 네이티브 앱은 WorkManager 로 앱 실행 직후 1회, 이후 약 1시간 간격으로 위치를 전송한다.
+- 영구 Foreground Service/위치 알림은 사용하지 않는다. `ACCESS_BACKGROUND_LOCATION` 이
+  없으면 지도 화면이 열려 있을 때만 갱신된다.
+- 통화/메시지 알림은 백그라운드 수신을 위해 유지한다. 위치 알림만 제거되어 있다.
+
+## 데이터 정리
+
+만료·중지 후 7일이 지난 공유를 지우는 배치 스크립트가 있다. `location_shares` 삭제 시
+`location_points`, `location_point_keys`, `location_share_viewers` 는 FK cascade 로 함께 지워진다.
+
+```bash
+pnpm build
+pnpm location:cleanup
+```
+
+운영에서는 cron/systemd timer 등으로 하루 1회 실행한다.
+

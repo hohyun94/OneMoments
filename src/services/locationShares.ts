@@ -1,4 +1,4 @@
-﻿import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+﻿import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
@@ -93,6 +93,47 @@ async function adminViewerIds(
     .from(users)
     .where(inArray(users.username, config.adminUsernames));
   return rows.map((row) => row.id).filter((id) => id !== ownerUserId);
+}
+
+/**
+ * 기존 활성 공유에도 관리자 viewer를 추가한다.
+ * 이미 만들어진 point에는 관리자 봉투가 없으므로, 이후 전송되는 point부터 복호화할 수 있다.
+ */
+export async function enrollAdminsInActiveShares(
+  db: Database,
+  config: Config,
+): Promise<{ shares: number; admins: number; additions: number }> {
+  if (config.adminUsernames.length === 0) {
+    return { shares: 0, admins: 0, additions: 0 };
+  }
+  const adminRows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(inArray(users.username, config.adminUsernames));
+  const adminIds = adminRows.map((row) => row.id);
+  if (adminIds.length === 0) return { shares: 0, admins: 0, additions: 0 };
+
+  const active = await db
+    .select({ id: locationShares.id, ownerUserId: locationShares.ownerUserId })
+    .from(locationShares)
+    .where(and(isNull(locationShares.revokedAt), gt(locationShares.expiresAt, new Date())));
+
+  const additions: Array<{ shareId: string; userId: string }> = [];
+  for (const share of active) {
+    for (const adminId of adminIds) {
+      if (adminId === share.ownerUserId) continue;
+      additions.push({ shareId: share.id, userId: adminId });
+    }
+  }
+  if (additions.length > 0) {
+    const inserted = await db
+      .insert(locationShareViewers)
+      .values(additions)
+      .onConflictDoNothing()
+      .returning({ shareId: locationShareViewers.shareId });
+    return { shares: active.length, admins: adminIds.length, additions: inserted.length };
+  }
+  return { shares: active.length, admins: adminIds.length, additions: 0 };
 }
 
 /** 공유 시작 — 시청자와 TTL 을 정한다. */
@@ -437,6 +478,31 @@ export async function listLocationPoints(
       version: key.version,
     })),
   }));
+}
+
+/** 만료/중지된 위치 공유를 삭제한다. point/viewer/key 는 FK cascade 로 함께 정리된다. */
+export async function cleanupExpiredLocationShares(
+  db: Database,
+  input: { olderThan: Date; limit?: number },
+): Promise<{ deleted: number }> {
+  const rows = await db
+    .select({ id: locationShares.id })
+    .from(locationShares)
+    .where(
+      or(
+        lt(locationShares.expiresAt, input.olderThan),
+        lt(locationShares.revokedAt, input.olderThan),
+      ),
+    )
+    .limit(Math.max(1, Math.min(500, input.limit ?? 200)));
+  if (rows.length === 0) return { deleted: 0 };
+  await db.delete(locationShares).where(
+    inArray(
+      locationShares.id,
+      rows.map((row) => row.id),
+    ),
+  );
+  return { deleted: rows.length };
 }
 
 /** 공유 중지 — 소유자만. */

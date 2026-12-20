@@ -55,6 +55,7 @@ const ACTION_LABELS: Record<string, string> = {
   "decoy.enabled": "admin.action.decoyEnabled",
   "signup.request.approved": "admin.action.signupRequestApproved",
   "signup.request.rejected": "admin.action.signupRequestRejected",
+  "location.admins_enrolled": "admin.action.locationAdminsEnrolled",
 };
 
 function formatDateTime(value: string | null, locale: string = "ko"): string {
@@ -98,11 +99,39 @@ function Stat({
 function AdminLocationPanel() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const [message, setMessage] = useState<string | null>(null);
+  const enroll = useMutation({
+    mutationFn: () =>
+      api<{ shares: number; admins: number; additions: number }>(
+        "/api/admin/location-shares/enroll",
+        { method: "POST" },
+      ),
+    onSuccess: (result) => {
+      setMessage(
+        t("admin.locationEnrollDone", {
+          shares: result.shares,
+          additions: result.additions,
+        }),
+      );
+    },
+    onError: () => setMessage(t("admin.locationEnrollFailed")),
+  });
+
   return (
     <Card className="space-y-3 p-5">
       <h2 className="text-sm font-semibold text-zinc-900">{t("admin.locationTitle")}</h2>
       <p className="text-sm leading-relaxed text-zinc-500">{t("admin.locationNote")}</p>
-      <Button onClick={() => navigate("/live")}>{t("admin.locationOpen")}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          onClick={() => enroll.mutate()}
+          disabled={enroll.isPending}
+        >
+          {t("admin.locationEnroll")}
+        </Button>
+        <Button onClick={() => navigate("/live")}>{t("admin.locationOpen")}</Button>
+      </div>
+      {message ? <p className="text-xs text-zinc-500">{message}</p> : null}
     </Card>
   );
 }

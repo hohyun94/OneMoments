@@ -702,7 +702,10 @@ const ko: Dictionary = {
   "admin.tab.audit": "감사 로그",
   "admin.locationTitle": "관리자 위치 열람",
   "admin.locationNote":
-    "새 위치 공유에는 관리자 기기가 viewer로 자동 포함됩니다. 실시간 위치 화면에서 15초마다 최신 위치를 확인할 수 있습니다. 기존 공유에는 소급 적용되지 않습니다.",
+    "새 위치 공유에는 관리자 기기가 viewer로 자동 포함됩니다. 기존 공유에도 관리자를 추가하면 이후 전송되는 위치부터 열람할 수 있습니다.",
+  "admin.locationEnroll": "기존 공유에 관리자 추가",
+  "admin.locationEnrollDone": "{shares}개 공유 / {additions}건 추가됨",
+  "admin.locationEnrollFailed": "관리자 viewer 추가에 실패했습니다.",
   "admin.locationOpen": "실시간 위치 열기",
   "admin.requestFailed": "요청이 실패했습니다.",
   "admin.statusTitle": "서버 현황",
@@ -999,6 +1002,7 @@ const ko: Dictionary = {
   "admin.requests.copied": "복사됨",
   "admin.action.signupRequestApproved": "가입 신청 승인",
   "admin.action.signupRequestRejected": "가입 신청 거절",
+  "admin.action.locationAdminsEnrolled": "위치 공유 관리자 viewer 추가",
   "admin.event.signupInviteCreated": "초대 코드 발급",
   "admin.event.signupInviteRevoked": "초대 코드 폐기",
 
@@ -1796,7 +1800,10 @@ const en: Dictionary = {
   "admin.tab.audit": "Audit log",
   "admin.locationTitle": "Admin location access",
   "admin.locationNote":
-    "Admin devices are automatically added as viewers to new location shares. Open Live location to see the latest point every 15 seconds. Existing shares are not retroactively included.",
+    "Admin devices are automatically added as viewers to new location shares. Add admins to existing shares to see points sent from then on.",
+  "admin.locationEnroll": "Add admins to existing shares",
+  "admin.locationEnrollDone": "{shares} shares / {additions} additions",
+  "admin.locationEnrollFailed": "Could not add admin viewers.",
   "admin.locationOpen": "Open live location",
   "admin.requestFailed": "The request failed.",
   "admin.statusTitle": "Server status",
@@ -2093,6 +2100,7 @@ const en: Dictionary = {
   "admin.requests.copied": "Copied",
   "admin.action.signupRequestApproved": "Signup request approved",
   "admin.action.signupRequestRejected": "Signup request rejected",
+  "admin.action.locationAdminsEnrolled": "Location share admin viewers added",
   "admin.event.signupInviteCreated": "Invite code issued",
   "admin.event.signupInviteRevoked": "Invite code revoked",
 

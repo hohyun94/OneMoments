@@ -33,6 +33,7 @@ import {
   listAdminAudit,
   listAdminDevices,
   listAdminUsers,
+  recordAdminAudit,
   revokeAdminDevice,
   revokeDeviceSessions,
   revokeUserSessions,
@@ -55,6 +56,7 @@ import {
   listSignupInvites,
   revokeSignupInvite,
 } from "../services/signupInvites.js";
+import { enrollAdminsInActiveShares } from "../services/locationShares.js";
 
 /**
  * 관리자 전용 API. ADMIN_USERNAMES allowlist + 세션 + CSRF 를 모두 통과해야 한다.
@@ -342,6 +344,23 @@ export function createAdminRouter(db: Database, config: Config): Router {
     "/audit",
     asyncHandler(async (_req, res) => {
       res.json({ entries: await listAdminAudit(db) });
+    }),
+  );
+
+  /** 기존 활성 위치 공유에도 관리자 viewer를 추가한다(이후 point부터 열람 가능). */
+  router.post(
+    "/location-shares/enroll",
+    csrf,
+    asyncHandler(async (req, res) => {
+      const auth = getAuth(req);
+      const result = await enrollAdminsInActiveShares(db, config);
+      await recordAdminAudit(db, {
+        adminUserId: auth.userId,
+        adminUsername: auth.username,
+        action: "location.admins_enrolled",
+        detail: result,
+      });
+      res.json(result);
     }),
   );
 

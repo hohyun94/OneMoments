@@ -81,11 +81,6 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
         identity = auth.currentIdentity();
         api = new NativeLocationApi(this);
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-        try {
-            startService(new Intent(this, NativeLocationService.class));
-        } catch (RuntimeException ignored) {
-            // 화면이 열려 있는 동안만 시도한다. 실패해도 서버의 최근 위치는 볼 수 있다.
-        }
 
         Configuration.getInstance().load(
             this,
@@ -107,6 +102,26 @@ public final class NativeLocationViewerActivity extends AppCompatActivity {
 
         executor.execute(this::loadConfiguredTileSource);
         handler.post(refreshRunnable);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try {
+            startService(new Intent(this, NativeLocationService.class));
+        } catch (RuntimeException ignored) {
+            // 화면이 보이는 동안만 시도한다. 실패해도 서버의 최근 위치는 볼 수 있다.
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        try {
+            stopService(new Intent(this, NativeLocationService.class));
+        } catch (RuntimeException ignored) {
+            // 서비스가 이미 내려간 경우.
+        }
+        super.onStop();
     }
 
     @Override

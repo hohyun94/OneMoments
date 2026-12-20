@@ -126,6 +126,14 @@ import {
 } from "../lib/attachmentName.ts";
 import { recoveredAtFor } from "../lib/recovery.ts";
 import {
+  createLiveShare,
+  fetchLiveShare,
+  fetchLiveShares,
+  pushLivePoint,
+  type LiveDevice,
+} from "../lib/liveLocation.ts";
+import { requestCurrentLocation } from "../lib/geolocation.ts";
+import {
   encodeLocationPayload,
   type LocationPayload,
 } from "../lib/location.ts";
@@ -189,6 +197,50 @@ function prependMessage(
       return { ...data, pages };
     },
   );
+}
+
+async function geolocationAlreadyGranted(): Promise<boolean> {
+  if (typeof navigator === "undefined" || !navigator.permissions?.query) return false;
+  try {
+    const status = await navigator.permissions.query({
+      name: "geolocation" as PermissionName,
+    });
+    return status.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 1:1 상대가 시청자로 들어간 기존 공유를 찾고, 없으면 24시간 공유를 만든다.
+ * 채팅방을 열 때 한 번만 호출된다.
+ */
+async function prepareDirectLiveShare(
+  peerUserId: string,
+): Promise<{ shareId: string; devices: LiveDevice[] } | null> {
+  const now = Date.now();
+  const shares = await fetchLiveShares();
+  for (const share of shares) {
+    if (!share.isOwner) continue;
+    if (Date.parse(share.expiresAt) <= now + 5 * 60_000) continue;
+    const detail = await fetchLiveShare(share.id);
+    const viewer = detail.viewers.find((member) => member.userId === peerUserId);
+    if (viewer) {
+      return viewer.devices.length > 0
+        ? { shareId: detail.id, devices: viewer.devices }
+        : null;
+    }
+  }
+
+  const created = await createLiveShare({
+    viewerUserIds: [peerUserId],
+    ttlMinutes: 24 * 60,
+  });
+  const detail = await fetchLiveShare(created.shareId);
+  const viewer = detail.viewers.find((member) => member.userId === peerUserId);
+  return viewer && viewer.devices.length > 0
+    ? { shareId: detail.id, devices: viewer.devices }
+    : null;
 }
 
 export function ChatView({
@@ -427,6 +479,8 @@ export function ChatView({
   const typingTimerRef = useRef<number | undefined>(undefined);
   const lastTypingAtRef = useRef(0);
   const bottomRef = useRef<HTMLDivElement>(null);
+  /** 채팅방 진입 1회 위치 전송을 대화방별로 한 번만 수행한다. */
+  const autoLocationSentRef = useRef<string | null>(null);
 
   const messages = useMemo(
     () => (messagesQuery.data?.pages ?? []).flatMap((page) => page.messages),
@@ -448,6 +502,45 @@ export function ChatView({
   const [callTargets, setCallTargets] = useState<CallTarget[]>([]);
   const [callTargetMedia, setCallTargetMedia] = useState<"audio" | "video">("audio");
   const [callNotice, setCallNotice] = useState<string | null>(null);
+
+  // 채팅방을 열 때 한 번만 현재 위치를 서버에 올린다.
+  // 위치 권한이 이미 허용된 경우에만 조용히 시도하고, 권한 팝업은 띄우지 않는다.
+  useEffect(() => {
+    const peer = conversation.peer;
+    if (conversation.kind !== "direct") return;
+    if (!peer || peer.deleted || conversation.blocked) return;
+
+    let cancelled = false;
+    void (async () => {
+      if (!(await geolocationAlreadyGranted())) return;
+      if (cancelled || autoLocationSentRef.current === conversation.id) return;
+      autoLocationSentRef.current = conversation.id;
+      try {
+        const location = await requestCurrentLocation({
+          timeoutMs: 8_000,
+          enableHighAccuracy: false,
+        });
+        if (cancelled) return;
+        const share = await prepareDirectLiveShare(peer.id);
+        if (cancelled || !share) return;
+        await pushLivePoint({
+          identity,
+          shareId: share.shareId,
+          devices: share.devices,
+          location,
+        });
+        if (!cancelled) {
+          void queryClient.invalidateQueries({ queryKey: ["live-shares"] });
+        }
+      } catch {
+        // 자동 전송 실패는 채팅 화면에 노출하지 않는다.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [conversation.id, conversation.kind, conversation.peer, conversation.blocked, identity, queryClient]);
 
   useEffect(() => {
     if (!callNotice) return;

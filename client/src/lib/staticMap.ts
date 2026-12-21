@@ -49,14 +49,20 @@ export function tilesFor(input: {
   const left = centerPxX - input.width / 2;
   const top = centerPxY - input.height / 2;
   const maxTile = 2 ** input.zoom - 1;
+  const minX = Math.max(0, Math.floor(left / tileSize));
+  const maxX = Math.min(maxTile, Math.floor((left + input.width) / tileSize));
+  const minY = Math.max(0, Math.floor(top / tileSize));
+  const maxY = Math.min(maxTile, Math.floor((top + input.height) / tileSize));
   return {
     zoom: input.zoom,
-    minX: Math.max(0, Math.floor(left / tileSize)),
-    maxX: Math.min(maxTile, Math.floor((left + input.width) / tileSize)),
-    minY: Math.max(0, Math.floor(top / tileSize)),
-    maxY: Math.min(maxTile, Math.floor((top + input.height) / tileSize)),
-    offsetX: -left,
-    offsetY: -top,
+    minX,
+    maxX,
+    minY,
+    maxY,
+    // 첫 타일(minX/minY)의 캔버스 내 좌상단 위치. 타일을 캔버스 원점 기준으로 그리므로
+    // 월드 픽셀 좌표(-left)가 아니라 (minX * tileSize - left) 여야 한다.
+    offsetX: minX * tileSize - left,
+    offsetY: minY * tileSize - top,
   };
 }
 

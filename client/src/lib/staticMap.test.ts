@@ -43,6 +43,23 @@ describe("static map tile math", () => {
     expect(range.offsetY).toBeLessThanOrEqual(0);
   });
 
+  it("positions the first tile within one tile of the canvas edge", () => {
+    const width = 480;
+    const height = 360;
+    const range = tilesFor({ lat: 37.5665, lng: 126.978, zoom: 15, width, height });
+    // 첫 타일은 캔버스 왼쪽/위 밖(0 이하)에서 시작하되 한 타일(256px)보다 멀지 않아야
+    // 지도 배경이 캔버스 안에 그려진다(월드 좌표 -left 를 그대로 쓰면 수백만 px 밖이 된다).
+    expect(range.offsetX).toBeLessThanOrEqual(0);
+    expect(range.offsetX).toBeGreaterThan(-256);
+    expect(range.offsetY).toBeLessThanOrEqual(0);
+    expect(range.offsetY).toBeGreaterThan(-256);
+    // 마지막 타일은 캔버스 오른쪽/아래 끝까지 덮어야 한다.
+    const right = (range.maxX - range.minX) * 256 + range.offsetX + 256;
+    const bottom = (range.maxY - range.minY) * 256 + range.offsetY + 256;
+    expect(right).toBeGreaterThanOrEqual(width);
+    expect(bottom).toBeGreaterThanOrEqual(height);
+  });
+
   it("substitutes z/x/y and rotates subdomains", () => {
     expect(tileUrlFor("https://t/{z}/{x}/{y}.png", 15, 3, 4)).toBe("https://t/15/3/4.png");
     expect(tileUrlFor("https://{s}.t/{x}/{y}.png", 1, 2, 3)).toBe("https://c.t/2/3.png");

@@ -55,6 +55,48 @@ export async function readAndroidRelease(dir: string): Promise<AndroidRelease | 
   }
 }
 
+/** 운영 컨테이너의 APK 자동 다운로드 상태 파일명(선택). */
+export const ANDROID_BOOTSTRAP_STATUS = ".android-release-status.json";
+
+export interface AndroidBootstrapStatus {
+  at: string;
+  ok: boolean;
+  phase?: string;
+  error?: string;
+  versionCode?: number;
+  versionName?: string;
+  file?: string;
+  skipped?: boolean;
+  manifestUrl?: string;
+}
+
+const bootstrapStatusSchema = z.object({
+  at: z.string(),
+  ok: z.boolean(),
+  phase: z.string().max(32).optional(),
+  error: z.string().max(500).optional(),
+  versionCode: z.number().int().positive().optional(),
+  versionName: z.string().max(64).optional(),
+  file: apkFileNameSchema.optional(),
+  skipped: z.boolean().optional(),
+  manifestUrl: z.string().max(500).optional(),
+});
+
+/** bootstrap 이 남긴 마지막 상태를 읽는다. 없거나 손상됐으면 null. */
+export async function readAndroidBootstrapStatus(
+  dir: string,
+): Promise<AndroidBootstrapStatus | null> {
+  try {
+    const raw = JSON.parse(
+      await readFile(path.join(dir, ANDROID_BOOTSTRAP_STATUS), "utf8"),
+    ) as unknown;
+    const parsed = bootstrapStatusSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 릴리스 APK 의 절대/상대 경로(호출 전 `readAndroidRelease` 로 검증된 값만 넘긴다). */
 export function androidReleaseApkPath(dir: string, release: AndroidRelease): string {
   return path.join(dir, release.file);

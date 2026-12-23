@@ -5,7 +5,11 @@ import { Router } from "express";
 
 import type { Config } from "../config.js";
 import { AppError, asyncHandler } from "../http/errors.js";
-import { androidReleaseApkPath, readAndroidRelease } from "../services/androidApp.js";
+import {
+  androidReleaseApkPath,
+  readAndroidBootstrapStatus,
+  readAndroidRelease,
+} from "../services/androidApp.js";
 
 /**
  * 사이드로드 Android APK 배포(플레이스토어를 쓰지 않는 환경용).
@@ -14,9 +18,50 @@ import { androidReleaseApkPath, readAndroidRelease } from "../services/androidAp
  *   메시지/키는 로그인 세션 뒤에만 있다.
  * - `GET /latest` — 앱 내 업데이트 확인용 메타데이터(버전·크기·SHA-256·다운로드 경로).
  * - `GET /latest.apk` — APK 스트리밍(Content-Disposition 첨부).
+ * - `GET /status`, `POST /sync` — 운영자용 bootstrap 상태/수동 동기화(metrics 토큰 필요).
  */
 export function createAndroidReleaseRouter(config: Config): Router {
   const router = Router();
+
+  function requireOpsToken(authorization: string | undefined): void {
+    if (
+      !config.metricsToken ||
+      authorization !== `Bearer ${config.metricsToken}`
+    ) {
+      throw AppError.unauthorized();
+    }
+  }
+
+  router.get(
+    "/status",
+    asyncHandler(async (req, res) => {
+      requireOpsToken(req.headers.authorization);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        status: await readAndroidBootstrapStatus(config.androidApkDir),
+      });
+    }),
+  );
+
+  router.post(
+    "/sync",
+    asyncHandler(async (req, res) => {
+      requireOpsToken(req.headers.authorization);
+      const moduleUrl = new URL(
+        "../../scripts/bootstrap-android-release.mjs",
+        import.meta.url,
+      );
+      const module = (await import(moduleUrl.href)) as {
+        bootstrapAndroidRelease: () => Promise<boolean>;
+      };
+      const ok = await module.bootstrapAndroidRelease();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        ok,
+        status: await readAndroidBootstrapStatus(config.androidApkDir),
+      });
+    }),
+  );
 
   router.get(
     "/latest",

@@ -28,10 +28,19 @@ export async function bootstrapAndroidRelease() {
   );
   const manifestUrl =
     process.env.ANDROID_RELEASE_MANIFEST_URL ?? `${releaseBase}/latest.json`;
+  const statusPath = path.join(dir, ".android-release-status.json");
+  const recordStatus = async (status) => {
+    await writeFile(
+      statusPath,
+      `${JSON.stringify({ ...status, at: new Date().toISOString() }, null, 2)}\n`,
+      "utf8",
+    ).catch(() => undefined);
+  };
 
   const manifestPath = path.join(dir, "latest.json");
   try {
     await mkdir(dir, { recursive: true });
+    await recordStatus({ ok: false, phase: "starting", manifestUrl });
     const manifestResponse = await fetch(manifestUrl, {
       signal: AbortSignal.timeout(30_000),
     });
@@ -53,6 +62,13 @@ export async function bootstrapAndroidRelease() {
       localManifest?.versionCode === manifest.versionCode &&
       (await exists(apkPath))
     ) {
+      await recordStatus({
+        ok: true,
+        versionCode: manifest.versionCode,
+        versionName: manifest.versionName,
+        file: manifest.file,
+        skipped: true,
+      });
       return true;
     }
 
@@ -92,12 +108,18 @@ export async function bootstrapAndroidRelease() {
     await rename(tempPath, apkPath);
     await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
     console.log(`[android-release] ready ${manifest.file}`);
+    await recordStatus({
+      ok: true,
+      versionCode: manifest.versionCode,
+      versionName: manifest.versionName,
+      file: manifest.file,
+    });
     return true;
   } catch (error) {
     await rm(`${manifestPath}.part`, { force: true }).catch(() => undefined);
-    console.warn(
-      `[android-release] skipped: ${error instanceof Error ? error.message : error}`,
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    await recordStatus({ ok: false, error: message });
+    console.warn(`[android-release] skipped: ${message}`);
     return false;
   }
 }

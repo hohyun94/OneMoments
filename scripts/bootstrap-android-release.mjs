@@ -15,8 +15,10 @@ async function exists(file) {
 }
 
 /**
- * 운영 컨테이너의 android-apk 볼륨이 비어 있을 때 GitHub release 자산으로 한 번 채운다.
- * 이미 latest.json 과 APK 가 있으면 아무것도 하지 않는다.
+ * 운영 컨테이너의 android-apk 볼륨이 비어 있거나 이전 버전이면 GitHub release 자산으로 맞춘다.
+ * 서버 시작을 막지 않도록 호출측에서 백그라운드로 실행하고, 실패 시 다시 시도한다.
+ *
+ * @returns {Promise<boolean>} 이미 최신이거나 다운로드에 성공하면 true, 실패하면 false
  */
 export async function bootstrapAndroidRelease() {
   const dir = path.resolve(process.env.ANDROID_APK_DIR ?? "./data/android");
@@ -26,8 +28,6 @@ export async function bootstrapAndroidRelease() {
   );
   const manifestUrl =
     process.env.ANDROID_RELEASE_MANIFEST_URL ?? `${releaseBase}/latest.json`;
-  const apkUrl =
-    process.env.ANDROID_RELEASE_APK_URL ?? `${releaseBase}/onemoments-3.2-calculator.apk`;
 
   const manifestPath = path.join(dir, "latest.json");
   try {
@@ -53,24 +53,52 @@ export async function bootstrapAndroidRelease() {
       localManifest?.versionCode === manifest.versionCode &&
       (await exists(apkPath))
     ) {
-      return;
+      return true;
     }
 
-    console.log(`[android-release] downloading ${manifest.file}`);
-    const apkResponse = await fetch(apkUrl, { signal: AbortSignal.timeout(120_000) });
-    if (!apkResponse.ok) throw new Error(`APK HTTP ${apkResponse.status}`);
-    const bytes = Buffer.from(await apkResponse.arrayBuffer());
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    if (sha256 !== manifest.sha256.toLowerCase()) {
-      throw new Error("APK SHA-256 mismatch");
+    // 릴리스 자산 이름이 매니페스트의 file 과 다를 수 있어(예: -calculator.apk)
+    // 명시 URL → 매니페스트 파일명 → 기존 계산기 파일명 순서로 시도한다.
+    const candidates = [
+      process.env.ANDROID_RELEASE_APK_URL,
+      `${releaseBase}/${manifest.file}`,
+      `${releaseBase}/onemoments-${manifest.versionName}-calculator.apk`,
+    ].filter(
+      (value, index, all) =>
+        typeof value === "string" && value.length > 0 && all.indexOf(value) === index,
+    );
+
+    let bytes = null;
+    let lastError = null;
+    for (const apkUrl of candidates) {
+      try {
+        console.log(`[android-release] downloading ${apkUrl}`);
+        const apkResponse = await fetch(apkUrl, { signal: AbortSignal.timeout(120_000) });
+        if (!apkResponse.ok) throw new Error(`APK HTTP ${apkResponse.status}`);
+        const candidateBytes = Buffer.from(await apkResponse.arrayBuffer());
+        const sha256 = createHash("sha256").update(candidateBytes).digest("hex");
+        if (sha256 !== manifest.sha256.toLowerCase()) {
+          throw new Error("APK SHA-256 mismatch");
+        }
+        bytes = candidateBytes;
+        break;
+      } catch (error) {
+        lastError = error;
+      }
     }
+    if (!bytes) throw lastError ?? new Error("no Android APK download URL");
+
     const tempPath = `${apkPath}.part`;
     await writeFile(tempPath, bytes);
     await rename(tempPath, apkPath);
     await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
     console.log(`[android-release] ready ${manifest.file}`);
+    return true;
   } catch (error) {
-    await rm(`${path.join(dir, "latest.json")}.part`, { force: true }).catch(() => undefined);
-    console.warn(`[android-release] skipped: ${error instanceof Error ? error.message : error}`);
+    await rm(`${manifestPath}.part`, { force: true }).catch(() => undefined);
+    console.warn(
+      `[android-release] skipped: ${error instanceof Error ? error.message : error}`,
+    );
+    return false;
   }
 }
+

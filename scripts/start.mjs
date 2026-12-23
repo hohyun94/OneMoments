@@ -41,7 +41,21 @@ if (
   (process.env.ANDROID_RELEASE_BOOTSTRAP ?? "true").toLowerCase() !== "false"
 ) {
   const { bootstrapAndroidRelease } = await import("./bootstrap-android-release.mjs");
-  await bootstrapAndroidRelease();
+  const retryMinutes = Number(process.env.ANDROID_RELEASE_RETRY_MINUTES ?? "5");
+  const retryMs = Number.isFinite(retryMinutes) && retryMinutes > 0
+    ? retryMinutes * 60_000
+    : 0;
+  // 서버 시작을 막지 않는다. 다운로드가 느리거나 GitHub 가 잠시 실패해도
+  // 기존 볼륨으로 먼저 서비스하고, 백그라운드에서 최신 APK 로 맞춘다.
+  const ensureAndroidRelease = async (attempt) => {
+    if (await bootstrapAndroidRelease()) return;
+    if (retryMs === 0) return;
+    console.warn(
+      `[android-release] retrying in ${retryMinutes}m (attempt ${attempt + 1})`,
+    );
+    setTimeout(() => void ensureAndroidRelease(attempt + 1), retryMs).unref();
+  };
+  void ensureAndroidRelease(1);
 }
 
 await import("../dist/server.js");

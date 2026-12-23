@@ -96,6 +96,7 @@ pnpm location:cleanup
 - 웹 `/live`: 복호화한 좌표를 브라우저에서 OpenStreetMap Nominatim 으로 역지오코딩해
   `시/도 + 구 + 동 + 도로명`을 함께 표시한다. 서버에는 좌표를 보내지 않는다.
   Nominatim 으로 좌표가 전송되므로 화면에 안내 문구를 표시하고, 실패 시 좌표만 남긴다.
+  서버 CSP의 `connect-src`는 `https://nominatim.openstreetmap.org`를 허용해야 한다.
 - Android 지도: `Geocoder` 로 같은 주소를 비동기 조회한다. Geocoder 가 없거나 실패하면
   `주소 확인 불가`를 표시하고 기존 좌표/지도 표시는 유지한다.
 

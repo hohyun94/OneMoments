@@ -89,7 +89,9 @@ function loadTile(url: string, signal?: AbortSignal): Promise<HTMLImageElement> 
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.crossOrigin = "anonymous";
-    image.referrerPolicy = "no-referrer";
+    // OSM 타일 서버는 Referer 가 없는 요청을 "Access Blocked"로 응답할 수 있다.
+    // 문서 정책(no-referrer)과 별개로 타일 요청에는 출처만 전송한다.
+    image.referrerPolicy = "origin";
     const onAbort = () => {
       cleanup();
       reject(new DOMException("aborted", "AbortError"));

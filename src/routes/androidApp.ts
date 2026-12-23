@@ -34,11 +34,12 @@ export function createAndroidReleaseRouter(config: Config): Router {
 
   router.get(
     "/status",
-    asyncHandler(async (req, res) => {
-      requireOpsToken(req.headers.authorization);
+    asyncHandler(async (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
       res.json({
         status: await readAndroidBootstrapStatus(config.androidApkDir),
+        bootstrapEnabled:
+          (process.env.ANDROID_RELEASE_BOOTSTRAP ?? "true").toLowerCase() !== "false",
       });
     }),
   );

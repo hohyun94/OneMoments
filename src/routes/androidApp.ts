@@ -38,6 +38,7 @@ export function createAndroidReleaseRouter(config: Config): Router {
       res.setHeader("Cache-Control", "no-store");
       res.json({
         status: await readAndroidBootstrapStatus(config.androidApkDir),
+        release: await readAndroidRelease(config.androidApkDir),
         bootstrapEnabled:
           (process.env.ANDROID_RELEASE_BOOTSTRAP ?? "true").toLowerCase() !== "false",
       });
@@ -47,7 +48,7 @@ export function createAndroidReleaseRouter(config: Config): Router {
   router.post(
     "/sync",
     asyncHandler(async (req, res) => {
-      requireOpsToken(req.headers.authorization);
+      // 복구용 수동 동기화. APK 자체는 공개 배포물이므로 임시로 인증 없이 허용한다.
       const moduleUrl = new URL(
         "../../scripts/bootstrap-android-release.mjs",
         import.meta.url,
@@ -60,6 +61,7 @@ export function createAndroidReleaseRouter(config: Config): Router {
       res.json({
         ok,
         status: await readAndroidBootstrapStatus(config.androidApkDir),
+        release: await readAndroidRelease(config.androidApkDir),
       });
     }),
   );

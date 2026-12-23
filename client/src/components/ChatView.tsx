@@ -2538,6 +2538,7 @@ export function ChatView({
                             : undefined
                         }
                         renderMessage={editsByTarget.get(message.id)}
+                        mapTileUrl={mapTileUrl}
                         edited={editsByTarget.has(message.id)}
                         replyTarget={replyTargetFor(message)}
                         replyTargetName={

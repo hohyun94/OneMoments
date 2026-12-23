@@ -558,6 +558,7 @@ export function MessageBubble({
   readDetail,
   deviceLabel,
   renderMessage,
+  mapTileUrl,
   edited = false,
   replyTarget,
   replyTargetName,
@@ -585,6 +586,8 @@ export function MessageBubble({
   deviceLabel?: string | undefined;
   /** 수정된 본문을 복호화할 때 사용하는 이벤트 메시지 */
   renderMessage?: MessageView | null;
+  /** 위치 카드의 정적 지도 미리보기에 사용할 타일 URL. */
+  mapTileUrl?: string | null;
   edited?: boolean;
   replyTarget?: MessageView | null;
   replyTargetName?: string | undefined;
@@ -827,7 +830,13 @@ export function MessageBubble({
             {result.attachment ? (
               <AttachmentCard attachment={result.attachment} own={own} />
             ) : null}
-            {result.location ? <LocationCard location={result.location} own={own} /> : null}
+            {result.location ? (
+              <LocationCard
+                location={result.location}
+                own={own}
+                mapTileUrl={mapTileUrl}
+              />
+            ) : null}
             {result.link ? (
               <a
                 href={result.link.preview.url}

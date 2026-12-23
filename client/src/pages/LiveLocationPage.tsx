@@ -29,35 +29,13 @@ import {
   type LivePoint,
 } from "../lib/liveLocation.ts";
 import { formatAccuracy, formatCoordinates, locationMapLink } from "../lib/location.ts";
-import { reverseGeocode } from "../lib/reverseGeocode.ts";
+import { useReverseGeocode } from "../lib/useReverseGeocode.ts";
 import type { ContactView } from "../types.ts";
 
 const TTL_OPTIONS = [15, 60, 480, 1440] as const;
 /** 위치 전송 간격(ms). 서버 한도(120/분)보다 훨씬 느리게 유지한다. */
 const PUSH_INTERVAL_MS = 30_000;
 const POLL_INTERVAL_MS = 15_000;
-
-/** 좌표가 바뀔 때만 브라우저에서 역지오코딩한다(서버에는 좌표를 보내지 않는다). */
-function useReverseGeocode(
-  lat: number | undefined,
-  lng: number | undefined,
-  locale: string,
-): string | null {
-  const [address, setAddress] = useState<string | null>(null);
-  useEffect(() => {
-    if (lat === undefined || lng === undefined) {
-      setAddress(null);
-      return;
-    }
-    const controller = new AbortController();
-    setAddress(null);
-    void reverseGeocode(lat, lng, { locale, signal: controller.signal }).then((value) => {
-      if (!controller.signal.aborted) setAddress(value);
-    });
-    return () => controller.abort();
-  }, [lat, lng, locale]);
-  return address;
-}
 
 /** 남은 시간을 로케일 표기로 표시한다(예: "13분 후"). */
 function formatRemaining(expiresAt: string, locale: string): string {

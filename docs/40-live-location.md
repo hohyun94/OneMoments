@@ -99,6 +99,8 @@ pnpm location:cleanup
   서버 CSP의 `connect-src`는 `https://nominatim.openstreetmap.org`를 허용해야 한다.
 - Android 지도: `Geocoder` 로 같은 주소를 비동기 조회한다. Geocoder 가 없거나 실패하면
   `주소 확인 불가`를 표시하고 기존 좌표/지도 표시는 유지한다.
+- 메시지 위치 카드: 같은 브라우저 역지오코딩 주소와 `MAP_TILE_URL` 기반 정적 지도
+  미리보기를 함께 표시한다. 지도 타일을 불러오지 못하면 주소·좌표와 외부 지도 링크만 남긴다.
 
 ## APK 배포
 

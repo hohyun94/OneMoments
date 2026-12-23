@@ -106,9 +106,5 @@ pnpm location:cleanup
 GitHub release의 `latest.json`/APK를 백그라운드에서 내려받아 교체한다. 서버 시작을
 막지 않으며 실패하면 `ANDROID_RELEASE_RETRY_MINUTES`(기본 5분) 간격으로 재시도한다.
 릴리스 자산 이름이 매니페스트의 `file`과 달라도 `-calculator.apk` 이름을 한 번 더
-시도하므로 기존 릴리스도 복구할 수 있다.
-
-`android-apk` 볼륨이 비어 있거나 최신 release 버전과 다르면 운영 컨테이너가 시작할 때
-GitHub release (`android-3.2-23`)의 `latest.json`과 APK를 내려받아 볼륨을 채운다.
-`ANDROID_RELEASE_BOOTSTRAP=false` 로 끌 수 있다.
+시도하므로 기존 릴리스도 복구할 수 있다. `ANDROID_RELEASE_BOOTSTRAP=false` 로 끌 수 있다.
 

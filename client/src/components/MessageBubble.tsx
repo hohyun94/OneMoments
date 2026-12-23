@@ -694,6 +694,9 @@ export function MessageBubble({
 
   const canAct = message.kind === "text";
   const canEdit = own && canAct && result?.status === "ok" && !result.attachment && !result.location;
+  const locationPayload = result?.status === "ok"
+    ? result.location ?? result.attachment?.location ?? null
+    : null;
   const reactionPicker = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
   return (
@@ -827,15 +830,14 @@ export function MessageBubble({
                 })}
               </p>
             ) : null}
-            {result.attachment ? (
-              <AttachmentCard attachment={result.attachment} own={own} />
-            ) : null}
-            {result.location ? (
+            {locationPayload ? (
               <LocationCard
-                location={result.location}
+                location={locationPayload}
                 own={own}
                 mapTileUrl={mapTileUrl}
               />
+            ) : result.attachment ? (
+              <AttachmentCard attachment={result.attachment} own={own} />
             ) : null}
             {result.link ? (
               <a

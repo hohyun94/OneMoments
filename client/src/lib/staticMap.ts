@@ -110,7 +110,12 @@ function loadTile(url: string, signal?: AbortSignal): Promise<HTMLImageElement> 
       reject(new Error("tile_unavailable"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
-    image.src = url;
+    // Referer 가 없는 타일 응답이 브라우저 캐시에 남아 있어도 새 지도 요청은
+    // 캐시를 우회하도록 OSM 타일에만 버전 파라미터를 붙인다(서명 URL은 건드리지 않는다).
+    const tileSource = /openstreetmap\.org/i.test(url)
+      ? `${url}${url.includes("?") ? "&" : "?"}sm=2`
+      : url;
+    image.src = tileSource;
   });
 }
 

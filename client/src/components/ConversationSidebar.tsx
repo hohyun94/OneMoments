@@ -265,12 +265,6 @@ export function ConversationSidebar({
                         >
                           {name}
                         </span>
-                        {pinned ? (
-                          <Pin
-                            className="h-3 w-3 shrink-0 fill-current text-accent-600"
-                            aria-label={t("sidebar.pinned")}
-                          />
-                        ) : null}
                         {conversation.favorite ? (
                           <Star
                             className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500"

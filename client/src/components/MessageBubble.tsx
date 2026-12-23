@@ -230,11 +230,11 @@ function AttachmentCard({
               type="button"
               className="block w-full"
               onClick={() => setLightboxOpen(true)}
-              aria-label={t("msg.openLarger", { name: attachment.name })}
+              aria-label={t("msg.openLarger", { name: t("msg.photo") })}
             >
               <img
                 src={previewUrl}
-                alt={attachment.name}
+                alt={t("msg.photo")}
                 className="max-h-72 w-full object-contain"
                 loading="lazy"
               />
@@ -370,7 +370,19 @@ function AttachmentCard({
           ) : null}
         </div>
       ) : null}
-      {!isAudio ? (
+      {isImage ? (
+        <div className="flex items-center justify-end gap-2">
+          <span className={cn("text-[11px]", own ? "text-accent-contrast/80" : "text-zinc-500")}>
+            {formatBytes(attachment.size)}
+          </span>
+          <DownloadIconButton
+            own={own}
+            downloading={downloading}
+            onClick={() => void download()}
+          />
+        </div>
+      ) : null}
+      {!isImage && !isAudio ? (
         <div className="flex items-center gap-2">
           <span
             className={cn(
@@ -426,7 +438,7 @@ function AttachmentCard({
       {lightboxOpen && previewUrl ? (
         <ImageLightbox
           src={previewUrl}
-          name={attachment.name}
+          name={t("msg.photo")}
           onClose={() => setLightboxOpen(false)}
           onDownload={() => void download()}
           downloading={downloading}

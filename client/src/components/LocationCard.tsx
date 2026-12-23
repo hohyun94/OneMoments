@@ -131,16 +131,17 @@ export function LocationCard({
             >
               {address}
             </p>
-          ) : null}
-          <p
-            data-testid="location-coordinates"
-            className={cn(
-              "font-mono text-[11px]",
-              own ? "text-accent-contrast/80" : "text-zinc-600",
-            )}
-          >
-            {formatCoordinates(location)}
-          </p>
+          ) : (
+            <p
+              data-testid="location-coordinates"
+              className={cn(
+                "font-mono text-[11px]",
+                own ? "text-accent-contrast/80" : "text-zinc-600",
+              )}
+            >
+              {formatCoordinates(location)}
+            </p>
+          )}
           <p className={cn("text-[11px]", own ? "text-accent-contrast/80" : "text-zinc-500")}>
             {formatAccuracy(location.accuracy)}
           </p>

@@ -86,7 +86,8 @@ export function createApp(options: AppOptions): Express {
         // 음성 메시지는 복호화한 Blob 을 objectURL 로 재생하므로 media-src 가 필요하다.
         "media-src 'self' blob:",
         "font-src 'self' data:",
-        "connect-src 'self' ws: wss:",
+        // 주소 표시는 브라우저에서 Nominatim 역지오코딩을 호출한다(좌표는 서버로 보내지 않는다).
+        "connect-src 'self' ws: wss: https://nominatim.openstreetmap.org",
         "base-uri 'none'",
         "frame-ancestors 'none'",
         "form-action 'self'",

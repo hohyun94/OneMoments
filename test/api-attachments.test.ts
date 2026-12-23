@@ -323,6 +323,8 @@ describe("encrypted attachments", () => {
     const response = await fetch(`${ctx.baseUrl}/healthz`);
     const csp = response.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("media-src 'self' blob:");
+    // PDF 미리보기는 복호화한 Blob URL 을 iframe 으로 표시한다.
+    expect(csp).toContain("frame-src 'self' blob:");
     expect(csp).toContain("img-src 'self' data: blob:");
     // /live 주소 표시는 브라우저에서 Nominatim 역지오코딩을 호출한다.
     expect(csp).toContain("https://nominatim.openstreetmap.org");

@@ -1,6 +1,7 @@
 ﻿import {
   Bookmark,
   Download,
+  Eye,
   EyeOff,
   FileText,
   Pause,
@@ -22,6 +23,7 @@ import {
   type AttachmentPayload,
   type StoredIdentity,
 } from "../lib/crypto/index.ts";
+import { attachmentPreviewKind, MAX_TEXT_PREVIEW_BYTES } from "../lib/attachmentPreview.ts";
 import { formatBytes, formatClock } from "../lib/format.ts";
 import { formatCoordinates, locationMapLink, parseLocationPayload, type LocationPayload } from "../lib/location.ts";
 import { parseLinkMessage, previewHost, type LinkMessagePayload } from "../lib/linkPreviewMessage.ts";
@@ -106,9 +108,17 @@ function AttachmentCard({
   const isImage = attachment.mime.toLowerCase().startsWith("image/");
   const isAudio = attachment.mime.toLowerCase().startsWith("audio/");
   const needsPreview = isImage || isAudio;
+  const filePreviewKind = attachmentPreviewKind(attachment.name, attachment.mime);
   const [downloading, setDownloading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(needsPreview);
+  const [filePreviewOpen, setFilePreviewOpen] = useState(false);
+  const [filePreviewLoading, setFilePreviewLoading] = useState(false);
+  const [filePreviewText, setFilePreviewText] = useState<string | null>(null);
+  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
+  const [filePreviewTruncated, setFilePreviewTruncated] = useState(false);
+  const [filePreviewError, setFilePreviewError] = useState<string | null>(null);
+  const filePreviewRequest = useRef(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -122,6 +132,19 @@ function AttachmentCard({
   const totalSeconds =
     loadedDuration ?? (attachment.durationSeconds ? attachment.durationSeconds : 0);
   const progress = totalSeconds > 0 ? Math.min(1, elapsed / totalSeconds) : 0;
+
+  useEffect(() => {
+    return () => {
+      filePreviewRequest.current += 1;
+      if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
+    };
+  }, [filePreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      filePreviewRequest.current += 1;
+    };
+  }, []);
 
   function syncDuration(): void {
     const audio = audioRef.current;
@@ -212,6 +235,57 @@ function AttachmentCard({
       );
     } finally {
       setDownloading(false);
+    }
+  }
+
+  async function toggleFilePreview(): Promise<void> {
+    if (filePreviewOpen) {
+      filePreviewRequest.current += 1;
+      setFilePreviewOpen(false);
+      setFilePreviewLoading(false);
+      setFilePreviewText(null);
+      setFilePreviewUrl(null);
+      setFilePreviewTruncated(false);
+      setFilePreviewError(null);
+      return;
+    }
+    const kind = filePreviewKind;
+    if (!kind) return;
+
+    const request = ++filePreviewRequest.current;
+    setFilePreviewOpen(true);
+    setFilePreviewLoading(true);
+    setFilePreviewText(null);
+    setFilePreviewUrl(null);
+    setFilePreviewTruncated(false);
+    setFilePreviewError(null);
+    try {
+      const blob = await decryptAttachmentBlob(attachment);
+      if (filePreviewRequest.current !== request) return;
+      if (kind === "text") {
+        const truncated = blob.size > MAX_TEXT_PREVIEW_BYTES;
+        const text = await blob.slice(0, MAX_TEXT_PREVIEW_BYTES).text();
+        if (filePreviewRequest.current !== request) return;
+        setFilePreviewText(text);
+        setFilePreviewTruncated(truncated);
+      } else {
+        const previewBlob =
+          kind === "pdf" ? new Blob([blob], { type: "application/pdf" }) : blob;
+        const url = URL.createObjectURL(previewBlob);
+        if (filePreviewRequest.current !== request) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        setFilePreviewUrl(url);
+      }
+    } catch (caught) {
+      if (filePreviewRequest.current === request) {
+        setFilePreviewError(
+          caught instanceof Error ? caught.message : t("msg.previewFailed"),
+        );
+      }
+    } finally {
+      if (filePreviewRequest.current === request) setFilePreviewLoading(false);
     }
   }
 
@@ -408,11 +482,69 @@ function AttachmentCard({
               {formatBytes(attachment.size)}
             </span>
           </span>
+          {filePreviewKind ? (
+            <button
+              type="button"
+              onClick={() => void toggleFilePreview()}
+              aria-label={t(filePreviewOpen ? "msg.hidePreview" : "msg.preview")}
+              title={t(filePreviewOpen ? "msg.hidePreview" : "msg.preview")}
+              className={cn(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                own
+                  ? "bg-white/20 text-accent-contrast hover:bg-white/30"
+                  : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100",
+              )}
+            >
+              {filePreviewOpen ? (
+                <EyeOff className="h-4 w-4" aria-hidden />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden />
+              )}
+            </button>
+          ) : null}
           <DownloadIconButton
             own={own}
             downloading={downloading}
             onClick={() => void download()}
           />
+        </div>
+      ) : null}
+      {filePreviewOpen && filePreviewKind ? (
+        <div
+          className="mt-2 rounded-lg border border-zinc-200 bg-white p-2"
+          data-testid="file-preview"
+        >
+          {filePreviewLoading ? (
+            <p className="px-1 py-2 text-xs text-zinc-500">{t("msg.previewLoading")}</p>
+          ) : filePreviewError ? (
+            <p className="px-1 py-2 text-xs text-red-600">{filePreviewError}</p>
+          ) : filePreviewKind === "text" ? (
+            <pre
+              data-testid="file-preview-text"
+              className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-zinc-50 p-2 font-mono text-[11px] leading-relaxed text-zinc-700"
+            >
+              {filePreviewText ?? ""}
+            </pre>
+          ) : filePreviewUrl ? (
+            filePreviewKind === "pdf" ? (
+              <iframe
+                src={filePreviewUrl}
+                title={attachment.name}
+                className="h-80 w-full rounded border-0 bg-white"
+              />
+            ) : (
+              <video
+                src={filePreviewUrl}
+                controls
+                className="max-h-72 w-full rounded bg-black"
+              />
+            )
+          ) : (
+            <p className="px-1 py-2 text-xs text-zinc-500">{t("msg.previewFailed")}</p>
+          )}
+          {filePreviewTruncated ? (
+            <p className="px-1 pt-1 text-[10px] text-zinc-400">{t("msg.previewTruncated")}</p>
+          ) : null}
         </div>
       ) : null}
       {attachment.location ? (

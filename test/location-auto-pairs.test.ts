@@ -65,6 +65,18 @@ describe("automatic location pairs", () => {
     expect(await ctx.db.select().from(locationShares)).toHaveLength(2);
   });
 
+  it("creates the pair when either user lists location shares", async () => {
+    const oneClient = new TestClient(ctx.baseUrl);
+    const ssuhanClient = new TestClient(ctx.baseUrl);
+    await oneClient.register("one", createIdentity());
+    await ssuhanClient.register("ssuhan", createIdentity());
+
+    const response = await oneClient.request("GET", "/api/location-shares");
+    expect(response.status).toBe(200);
+    expect(response.body.shares).toHaveLength(2);
+    expect(await ctx.db.select().from(locationShares)).toHaveLength(2);
+  });
+
   it("renews an expiring share instead of creating a duplicate", async () => {
     const oneClient = new TestClient(ctx.baseUrl);
     const ssuhanClient = new TestClient(ctx.baseUrl);

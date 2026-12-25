@@ -35,15 +35,15 @@ export function findActiveIncomingShare(
 ): LiveShareSummary | null {
   const participants = new Set(participantUserIds);
   let best: LiveShareSummary | null = null;
-  let bestAt = 0;
+  let bestAt = -1;
   for (const share of shares) {
     if (share.isOwner || !participants.has(share.ownerUserId)) continue;
     if (Date.parse(share.expiresAt) <= now) continue;
-    if (!share.lastPointAt) continue;
-    const lastPointAt = Date.parse(share.lastPointAt);
-    if (!Number.isFinite(lastPointAt) || lastPointAt <= bestAt) continue;
+    const lastPointAt = share.lastPointAt ? Date.parse(share.lastPointAt) : 0;
+    const score = Number.isFinite(lastPointAt) ? lastPointAt : 0;
+    if (score <= bestAt) continue;
     best = share;
-    bestAt = lastPointAt;
+    bestAt = score;
   }
   return best;
 }

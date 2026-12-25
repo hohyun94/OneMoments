@@ -77,6 +77,13 @@ describe("live location helpers", () => {
     expect(findActiveIncomingShare([stale], ["peer-1"], now)?.id).toBe("share-1");
   });
 
+  it("keeps an active share visible before the first point arrives", () => {
+    const now = Date.now();
+    const empty = share({ lastPointAt: null });
+    expect(findLiveIncomingShare([empty], ["peer-1"], now)).toBeNull();
+    expect(findActiveIncomingShare([empty], ["peer-1"], now)?.id).toBe("share-1");
+  });
+
   it("offers a seven-day session validity option", () => {
     expect(LIVE_LOCATION_TTL_OPTIONS).toContain(10080);
   });

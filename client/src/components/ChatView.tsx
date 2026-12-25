@@ -1872,11 +1872,51 @@ export function ChatView({
             <ArrowLeft className="h-4 w-4" />
           </Button>
         ) : null}
-        <Avatar
-          name={peerDisplayName}
-          userId={peer?.id}
-          avatarUpdatedAt={peer?.avatarUpdatedAt}
-        />
+        <div className="relative shrink-0">
+          <Avatar
+            name={peerDisplayName}
+            userId={peer?.id}
+            avatarUpdatedAt={peer?.avatarUpdatedAt}
+          />
+          <button
+            type="button"
+            onClick={() =>
+              incomingLiveShare
+                ? navigate(`/live?share=${encodeURIComponent(incomingLiveShare.id)}`)
+                : navigate("/live")
+            }
+            aria-label={
+              incomingLiveShare
+                ? t(
+                    incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
+                    { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
+                  )
+                : t("live.nav")
+            }
+            title={
+              incomingLiveShare
+                ? t(
+                    incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
+                    { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
+                  )
+                : t("live.nav")
+            }
+            className={cn(
+              "absolute -bottom-1 -right-1 rounded-full bg-white p-1 shadow-sm ring-1 ring-zinc-200 md:hidden",
+              incomingLiveShare
+                ? incomingLiveShareFresh
+                  ? "text-emerald-600"
+                  : "text-amber-600"
+                : "text-zinc-400",
+            )}
+          >
+            {incomingLiveShare ? (
+              <Radio className="h-3.5 w-3.5" aria-hidden />
+            ) : (
+              <MapPin className="h-3.5 w-3.5" aria-hidden />
+            )}
+          </button>
+        </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <h2
@@ -1887,28 +1927,40 @@ export function ChatView({
             >
               {peerDisplayName}
             </h2>
-            {incomingLiveShare ? (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(`/live?share=${encodeURIComponent(incomingLiveShare.id)}`)
-                }
-                aria-label={t(
-                  incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
-                  { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
-                )}
-                title={t(
-                  incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
-                  { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
-                )}
-                className={cn(
-                  "shrink-0 rounded-md p-1.5 hover:bg-zinc-100",
-                  incomingLiveShareFresh ? "text-emerald-600" : "text-amber-600",
-                )}
-              >
-                <Radio className="h-4 w-4" aria-hidden />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() =>
+                incomingLiveShare
+                  ? navigate(`/live?share=${encodeURIComponent(incomingLiveShare.id)}`)
+                  : navigate("/live")
+              }
+              aria-label={
+                incomingLiveShare
+                  ? t(
+                      incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
+                      { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
+                    )
+                  : t("live.nav")
+              }
+              title={
+                incomingLiveShare
+                  ? t(
+                      incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
+                      { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
+                    )
+                  : t("live.nav")
+              }
+              className={cn(
+                "hidden shrink-0 rounded-md p-1.5 hover:bg-zinc-100 md:inline-flex",
+                incomingLiveShare
+                  ? incomingLiveShareFresh
+                    ? "text-emerald-600"
+                    : "text-amber-600"
+                  : "text-zinc-400",
+              )}
+            >
+              <Radio className="h-4 w-4" aria-hidden />
+            </button>
             {!isGroup && peer && !peerDeleted && blocked === null && !peerOnline && peerRelativeSeen ? (
               <span
                 className="shrink-0 truncate text-[11px] font-normal text-zinc-400"

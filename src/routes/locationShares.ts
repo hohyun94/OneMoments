@@ -12,6 +12,7 @@ import {
 } from "../http/validation.js";
 import {
   createLocationShare,
+  ensureAutoLocationPairs,
   getLocationShare,
   listLocationPoints,
   listLocationShares,
@@ -65,6 +66,9 @@ export function createLocationSharesRouter(db: Database, config: Config): Router
     "/",
     asyncHandler(async (req, res) => {
       const auth = getAuth(req);
+      if (config.locationAutoPairs.length > 0) {
+        await ensureAutoLocationPairs(db, config);
+      }
       res.json({ shares: await listLocationShares(db, auth.userId) });
     }),
   );

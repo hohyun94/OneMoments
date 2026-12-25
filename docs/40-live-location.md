@@ -109,12 +109,17 @@ pnpm location:cleanup
 
 운영 컨테이너의 `android-apk` 볼륨이 비어 있거나 이전 버전이면 `scripts/start.mjs`가
 GitHub release의 `release.json`/`latest.json`/APK를 백그라운드에서 내려받아 교체한다.
+기본 URL은 **버전이 없는** `https://github.com/hohyun94/OneMoments/releases/latest/download`
+이므로 릴리스마다 환경변수를 바꿀 필요가 없다. `ANDROID_RELEASE_BASE_URL`은 특정
+릴리스에 고정하거나 복구할 때만 사용하는 override다(상시 설정하지 않는다).
 새 서버는 두 매니페스트 중 **더 높은 versionCode**를 선택하고, rolling 배포 중 구
 컨테이너가 `latest.json`을 낮은 버전으로 덮어써도 `release.json`은 유지한다. 서버 시작을
 막지 않으며 실패하면 `ANDROID_RELEASE_RETRY_MINUTES`(기본 5분) 간격으로 재시도한다.
 릴리스 자산 이름이 매니페스트의 `file`과 달라도 `-calculator.apk` 이름을 한 번 더
 시도하므로 기존 릴리스도 복구할 수 있다. bootstrap은 로컬 릴리스가 더 최신이면
 다운그레이드하지 않는다. `ANDROID_RELEASE_BOOTSTRAP=false` 로 끌 수 있다.
+비-Android release가 latest가 되는 저장소라면 `ANDROID_RELEASE_MANIFEST_URL`로
+`android-latest` 같은 Android 전용 고정 채널을 지정한다.
 읽기 전용 진단은 공개 `GET /api/android/status`, 수동 동기화는
 `POST /api/android/sync`(Bearer `METRICS_TOKEN`)를 사용한다.
 

@@ -2,8 +2,13 @@ import { createHash } from "node:crypto";
 import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+// GitHub 의 latest release 자산을 가리키는 **버전 없는** 기본 URL.
+// 릴리스마다 ANDROID_RELEASE_BASE_URL 을 수정하지 않아도, 새 Android release 가
+// latest 가 되면 다음 bootstrap 에서 자동으로 새 latest.json/APK 를 받는다.
+// (비-Android release 가 latest 가 되는 저장소라면 ANDROID_RELEASE_MANIFEST_URL 로
+//  android-latest 같은 고정 채널을 지정한다.)
 const DEFAULT_RELEASE_BASE =
-  "https://github.com/hohyun94/OneMoments/releases/download/android-3.2-23";
+  "https://github.com/hohyun94/OneMoments/releases/latest/download";
 
 async function exists(file) {
   try {
@@ -22,12 +27,12 @@ async function exists(file) {
  */
 export async function bootstrapAndroidRelease() {
   const dir = path.resolve(process.env.ANDROID_APK_DIR ?? "./data/android");
-  const releaseBase = (process.env.ANDROID_RELEASE_BASE_URL ?? DEFAULT_RELEASE_BASE).replace(
-    /\/+$/,
-    "",
-  );
-  const manifestUrl =
-    process.env.ANDROID_RELEASE_MANIFEST_URL ?? `${releaseBase}/latest.json`;
+  const explicitManifestUrl = process.env.ANDROID_RELEASE_MANIFEST_URL?.trim();
+  const releaseBase = (
+    process.env.ANDROID_RELEASE_BASE_URL ??
+    (explicitManifestUrl ? new URL(".", explicitManifestUrl).toString() : DEFAULT_RELEASE_BASE)
+  ).replace(/\/+$/, "");
+  const manifestUrl = explicitManifestUrl || `${releaseBase}/latest.json`;
   const statusPath = path.join(dir, ".android-release-status.json");
   const recordStatus = async (status) => {
     await writeFile(
@@ -107,6 +112,7 @@ export async function bootstrapAndroidRelease() {
         file: localFile,
         skipped: true,
         reason: "local release is newer",
+        manifestUrl,
       });
       return true;
     }
@@ -121,6 +127,7 @@ export async function bootstrapAndroidRelease() {
         versionName: manifest.versionName,
         file: manifest.file,
         skipped: true,
+        manifestUrl,
       });
       return true;
     }
@@ -166,12 +173,13 @@ export async function bootstrapAndroidRelease() {
       versionCode: manifest.versionCode,
       versionName: manifest.versionName,
       file: manifest.file,
+      manifestUrl,
     });
     return true;
   } catch (error) {
     await rm(`${manifestPath}.part`, { force: true }).catch(() => undefined);
     const message = error instanceof Error ? error.message : String(error);
-    await recordStatus({ ok: false, error: message });
+    await recordStatus({ ok: false, error: message, manifestUrl });
     console.warn(`[android-release] skipped: ${message}`);
     return false;
   }

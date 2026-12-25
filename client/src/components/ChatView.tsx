@@ -47,6 +47,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  type TouchEvent,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -121,7 +122,7 @@ import { CallHistoryDialog } from "./CallHistoryDialog.tsx";
 import { GroupSettingsDialog } from "./GroupSettingsDialog.tsx";
 import { AutoDeleteDialog } from "./AutoDeleteDialog.tsx";
 import { computeSafetyNumber, type SafetyNumber } from "../lib/safety.ts";
-import { platformLabel } from "../lib/device.ts";
+import { platformLabel, currentPlatform } from "../lib/device.ts";
 import { requestHistorySync } from "../lib/historyShare.ts";
 import {
   ATTACHMENT_NAME_MAX,
@@ -233,6 +234,28 @@ export function ChatView({
   const { status: connection, sendTyping, typingUsers, onlineUsers } = useRealtime();
   const { t, locale } = useI18n();
   const { mapTileUrl, historySharingEnabled } = useSession();
+  const isAndroid = currentPlatform() === "android";
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+
+  function handleTouchStart(event: TouchEvent<HTMLElement>) {
+    const touch = event.touches[0];
+    if (!touch || touch.clientX > 32) {
+      swipeStart.current = null;
+      return;
+    }
+    swipeStart.current = { x: touch.clientX, y: touch.clientY };
+  }
+
+  function handleTouchEnd(event: TouchEvent<HTMLElement>) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = Math.abs(touch.clientY - start.y);
+    // Android 시스템 뒤로가기가 없는 PWA 환경을 위한 왼쪽 가장자리 스와이프.
+    if (dx > 70 && dy < 50) onBack();
+  }
 
   const messagesQuery = useInfiniteQuery({
     queryKey: ["messages", conversation.id],
@@ -1832,17 +1855,23 @@ export function ChatView({
   }
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-zinc-50">
+    <section
+      className="flex h-full min-w-0 flex-1 flex-col bg-zinc-50"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
       <header className="flex items-center gap-1 border-b border-zinc-200 bg-white px-3 py-2 [&>button]:shrink-0 md:gap-3 md:px-5 md:py-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="md:hidden"
-          onClick={onBack}
-          aria-label={t("chat.back")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
+        {!isAndroid ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            onClick={onBack}
+            aria-label={t("chat.back")}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+        ) : null}
         <Avatar
           name={peerDisplayName}
           userId={peer?.id}

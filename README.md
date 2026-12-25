@@ -61,6 +61,7 @@ docker exec onemoments-postgres psql -U onemoments -d onemoments -c "CREATE DATA
 | `SESSION_SECRET` | ✅ | `openssl rand -base64 48` (32자 이상) |
 | `CORS_ORIGINS` | ✅ | `https://chat.example.com` |
 | `ADMIN_USERNAMES` | — | 관리자 콘솔 allowlist(쉼표 구분, 소문자 username). 비우면 관리자 기능 비활성 |
+| `LOCATION_AUTO_PAIRS` | — | 확인 없이 양방향 위치 공유를 자동 생성·갱신할 계정 쌍(`one:ssuhan`, 쉼표 구분). 두 계정 모두 소유·동의한 경우에만 사용 |
 | `DB_POOL_MAX` | — | `5` (인스턴스 수 × 값 ≤ DB max_connections) |
 | `METRICS_TOKEN` | — | `/metrics` Bearer 토큰(운영 권장) |
 | `REDIS_URL` | — | 기본 `redis://redis:6379` (compose에 Redis 포함) |

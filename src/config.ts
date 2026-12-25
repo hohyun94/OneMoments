@@ -20,6 +20,29 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default(""),
   // 관리자 콘솔 권한 allowlist. 비어 있으면 관리자 기능이 비활성화된다.
   ADMIN_USERNAMES: z.string().default(""),
+  /**
+   * 확인 없이 양방향 위치 공유를 자동 생성할 사용자 쌍.
+   * 형식: `owner:viewer,owner2:viewer2` (쉼표 구분). 두 계정 모두 관리자가 소유·동의한 경우에만 쓴다.
+   */
+  LOCATION_AUTO_PAIRS: z.string().default(""),
+  LOCATION_AUTO_PAIR_TTL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(5)
+    .max(7 * 24 * 60)
+    .default(7 * 24 * 60),
+  LOCATION_AUTO_PAIR_RENEW_BEFORE_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(7 * 24 * 60)
+    .default(24 * 60),
+  LOCATION_AUTO_PAIR_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 60)
+    .default(60),
   MAX_CIPHERTEXT_BYTES: z.coerce.number().int().min(1024).max(1024 * 1024).default(16384),
   MAX_ENVELOPES: z.coerce.number().int().min(2).max(200).default(50),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
@@ -146,6 +169,11 @@ const envSchema = z.object({
   CALL_RING_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(120).default(30),
 });
 
+export interface LocationAutoPairConfig {
+  ownerUsername: string;
+  viewerUsername: string;
+}
+
 export interface Config {
   nodeEnv: "development" | "test" | "production";
   port: number;
@@ -157,6 +185,11 @@ export interface Config {
   cookieSecure: boolean;
   corsOrigins: string[];
   adminUsernames: string[];
+  /** 확인 없이 양방향 위치 공유를 자동 생성·갱신할 사용자 쌍. */
+  locationAutoPairs: LocationAutoPairConfig[];
+  locationAutoPairTtlMinutes: number;
+  locationAutoPairRenewBeforeMinutes: number;
+  locationAutoPairIntervalMinutes: number;
   /** 가입 정책(open/invite/closed). invite 면 관리자 발급 초대 코드가 필요하다. */
   signupMode: "open" | "invite" | "closed";
   /** 가입 신청(관리자 승인형) 허용 여부. 승인 시 1회용 초대 코드를 발급한다. */
@@ -318,6 +351,30 @@ function tileOriginOf(template: string): string | null {
   }
 }
 
+/** `owner:viewer,owner2:viewer2` 형식의 자동 공유 쌍을 검증해 중복을 제거한다. */
+function parseLocationAutoPairs(raw: string): LocationAutoPairConfig[] {
+  const pairs: LocationAutoPairConfig[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw.split(",")) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const parts = trimmed.split(":");
+    if (parts.length !== 2) {
+      throw new Error(`LOCATION_AUTO_PAIRS entry must be owner:viewer (got "${trimmed}")`);
+    }
+    const ownerUsername = parts[0]?.trim().toLowerCase();
+    const viewerUsername = parts[1]?.trim().toLowerCase();
+    if (!ownerUsername || !viewerUsername || ownerUsername === viewerUsername) {
+      throw new Error(`LOCATION_AUTO_PAIRS entry must contain two different usernames (got "${trimmed}")`);
+    }
+    const key = `${ownerUsername}:${viewerUsername}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pairs.push({ ownerUsername, viewerUsername });
+  }
+  return pairs;
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
@@ -388,6 +445,10 @@ export function loadConfig(env: Env = process.env): Config {
     adminUsernames: value.ADMIN_USERNAMES.split(",")
       .map((username) => username.trim().toLowerCase())
       .filter((username) => username.length > 0),
+    locationAutoPairs: parseLocationAutoPairs(value.LOCATION_AUTO_PAIRS),
+    locationAutoPairTtlMinutes: value.LOCATION_AUTO_PAIR_TTL_MINUTES,
+    locationAutoPairRenewBeforeMinutes: value.LOCATION_AUTO_PAIR_RENEW_BEFORE_MINUTES,
+    locationAutoPairIntervalMinutes: value.LOCATION_AUTO_PAIR_INTERVAL_MINUTES,
     signupMode: value.SIGNUP_MODE,
     signupRequestEnabled: value.SIGNUP_REQUEST_ENABLED === "true",
     linkPreviewEnabled: value.LINK_PREVIEW_ENABLED === "true",

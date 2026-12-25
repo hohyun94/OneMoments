@@ -27,6 +27,8 @@ export interface TestContext {
 export interface TestContextOptions {
   /** ADMIN_USERNAMES allowlist (테스트용) */
   adminUsernames?: string[];
+  /** LOCATION_AUTO_PAIRS (owner:viewer) 테스트값. */
+  autoPairs?: string[];
   /** 가입 정책(기본 open). invite/closed 동작을 검증할 때 넘긴다. */
   signupMode?: "open" | "invite" | "closed";
   /** 지정하면 Web Push 가 활성화된다(라우트에서 보내는 푸시까지 검증할 때). */
@@ -91,6 +93,7 @@ export async function createTestContext(
     ATTACHMENT_DIR: ".test-artifacts/attachments",
     METRICS_TOKEN: "test-metrics-token-0123456789",
     ADMIN_USERNAMES: (options.adminUsernames ?? []).join(","),
+    LOCATION_AUTO_PAIRS: (options.autoPairs ?? []).join(","),
     SIGNUP_MODE: options.signupMode ?? "open",
     ANDROID_APK_DIR: options.androidApkDir ?? ".test-artifacts/android",
     ...(options.webPush

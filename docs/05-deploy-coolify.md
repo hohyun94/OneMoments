@@ -33,6 +33,7 @@
 | `METRICS_TOKEN` | — | `/metrics` Bearer 토큰(16자 이상, 운영 권장) |
 | `REDIS_URL` | — | 기본 `redis://redis:6379` (compose에 Redis 포함) |
 | `MIGRATE_ON_START` | — | 기본 `true`. 다중 인스턴스에서는 `false` |
+| `LOCATION_AUTO_PAIRS` | — | 확인 없이 양방향 위치 공유를 자동 생성·갱신할 쌍(`one:ssuhan`, 쉼표 구분). compose 기본값은 `one:ssuhan`이며 두 계정 모두 소유·동의한 경우에만 사용 |
 
 > `DATABASE_URL`의 비밀번호는 **URL 인코딩**한다(`@`→`%40`, `:`→`%3A`, `/`→`%2F`).
 > compose는 `COOKIE_SECURE=true`, `TRUST_PROXY=1`을 고정으로 넣는다(HTTPS 전제).

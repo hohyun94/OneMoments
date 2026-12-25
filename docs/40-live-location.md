@@ -71,6 +71,19 @@
 - 지점 암호문은 세션 종료 후에도 남는다(수신자는 계속 열람 가능). 완전 삭제가 필요하면
   세션 삭제 시 `ON DELETE CASCADE` 로 함께 지운다.
 
+## 자동 공유 쌍(확인 절차 생략)
+
+- `LOCATION_AUTO_PAIRS=one:ssuhan`처럼 서버 allowlist를 설정하면 해당 두 계정 사이에
+  **one→ssuhan, ssuhan→one 두 방향의 활성 공유 세션**을 서버가 자동 생성한다.
+- 최초 1회 공유 화면에서 viewer를 고를 필요가 없고, 만료 전에 서버가 같은 세션의
+  `expiresAt`을 연장한다. TTL 기본값은 7일(`LOCATION_AUTO_PAIR_TTL_MINUTES=10080`)이다.
+- `LOCATION_AUTO_PAIR_INTERVAL_MINUTES`(기본 60분)마다 동기화하며, 서버 시작 후 5초 뒤
+  한 번 즉시 실행한다.
+- **두 계정을 모두 소유·동의한 경우에만 사용한다.** 타인 계정을 넣으면 상대방 동의 없이
+  위치가 공유되는 구조가 되므로 금지한다. 중지하려면 allowlist에서 쌍을 제거하고
+  기존 공유를 `/live`에서 중지(revoke)한다.
+- 로그인·기기 E2E 키·Android 위치 권한은 여전히 필요하다. 서버는 평문 좌표를 저장하지 않는다.
+
 ## 관리자 열람
 
 - `ADMIN_USERNAMES` 계정은 **새 공유를 만들 때** viewer 로 자동 포함된다.

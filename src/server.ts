@@ -9,6 +9,7 @@ import { sessions } from "./db/schema.js";
 import { createMessageBus } from "./realtime/bus.js";
 import { createRealtime } from "./realtime/ws.js";
 import { deleteExpiredRecoveryChallenges } from "./services/keyBackup.js";
+import { ensureAutoLocationPairs } from "./services/locationShares.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -28,6 +29,42 @@ async function main(): Promise<void> {
     void deleteExpiredRecoveryChallenges(db).catch(() => undefined);
   }, 60 * 60 * 1000);
   sessionCleanup.unref();
+
+  // 관리자가 소유·동의한 계정 쌍은 확인 UI 없이 양방향 위치 공유를 자동 생성·갱신한다.
+  // 기본은 비활성이며 LOCATION_AUTO_PAIRS(예: one:ssuhan)가 있을 때만 동작한다.
+  let autoPairSync: ReturnType<typeof setInterval> | null = null;
+  if (config.locationAutoPairs.length > 0) {
+    const syncAutoPairs = () => {
+      void ensureAutoLocationPairs(db, config)
+        .then((result) => {
+          if (result.created > 0 || result.renewed > 0) {
+            console.log(
+              JSON.stringify({
+                level: "info",
+                event: "location_auto_pairs_synced",
+                ...result,
+              }),
+            );
+          }
+        })
+        .catch((error: unknown) => {
+          console.error(
+            JSON.stringify({
+              level: "error",
+              event: "location_auto_pairs_failed",
+              message: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        });
+    };
+    const firstSync = setTimeout(syncAutoPairs, 5_000);
+    firstSync.unref();
+    autoPairSync = setInterval(
+      syncAutoPairs,
+      config.locationAutoPairIntervalMinutes * 60 * 1000,
+    );
+    autoPairSync.unref();
+  }
 
   server.listen(config.port, () => {
     console.log(
@@ -57,6 +94,7 @@ async function main(): Promise<void> {
 
     try {
       clearInterval(sessionCleanup);
+      if (autoPairSync) clearInterval(autoPairSync);
       await realtime.close();
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));

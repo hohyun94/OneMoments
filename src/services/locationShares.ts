@@ -480,6 +480,127 @@ export async function listLocationPoints(
   }));
 }
 
+export interface AutoLocationPairSyncResult {
+  pairs: number;
+  directions: number;
+  created: number;
+  renewed: number;
+  reused: number;
+  skipped: number;
+}
+
+const AUTO_LOCATION_PAIR_LABEL = "auto-pair";
+
+/**
+ * `LOCATION_AUTO_PAIRS`에 등록된 사용자 쌍마다 양방향 활성 공유를 보장한다.
+ *
+ * 확인 UI 없이 자동 공유되므로, 두 계정을 모두 소유·동의한 관리자 설정에서만 사용한다.
+ * 기존 공유가 만료에 가까우면 새 세션을 만들지 않고 만료 시각을 연장해 중복을 피한다.
+ */
+export async function ensureAutoLocationPairs(
+  db: Database,
+  config: Config,
+  now = new Date(),
+): Promise<AutoLocationPairSyncResult> {
+  const result: AutoLocationPairSyncResult = {
+    pairs: config.locationAutoPairs.length,
+    directions: 0,
+    created: 0,
+    renewed: 0,
+    reused: 0,
+    skipped: 0,
+  };
+  if (config.locationAutoPairs.length === 0) return result;
+
+  const usernames = [
+    ...new Set(
+      config.locationAutoPairs.flatMap((pair) => [pair.ownerUsername, pair.viewerUsername]),
+    ),
+  ];
+  const userRows = await db
+    .select({ id: users.id, username: users.username })
+    .from(users)
+    .where(inArray(users.username, usernames));
+  const userIdByName = new Map(userRows.map((row) => [row.username, row.id]));
+
+  for (const pair of config.locationAutoPairs) {
+    const ownerId = userIdByName.get(pair.ownerUsername);
+    const viewerId = userIdByName.get(pair.viewerUsername);
+    if (!ownerId || !viewerId || ownerId === viewerId) {
+      result.skipped += 2;
+      continue;
+    }
+
+    for (const [directionOwnerId, directionViewerId] of [
+      [ownerId, viewerId],
+      [viewerId, ownerId],
+    ] as const) {
+      result.directions += 1;
+      try {
+        const outcome = await ensureAutoLocationPairDirection(
+          db,
+          config,
+          directionOwnerId,
+          directionViewerId,
+          now,
+        );
+        result[outcome] += 1;
+      } catch {
+        result.skipped += 1;
+      }
+    }
+  }
+  return result;
+}
+
+async function ensureAutoLocationPairDirection(
+  db: Database,
+  config: Config,
+  ownerUserId: string,
+  viewerUserId: string,
+  now: Date,
+): Promise<"created" | "renewed" | "reused"> {
+  const [existing] = await db
+    .select({ id: locationShares.id, expiresAt: locationShares.expiresAt })
+    .from(locationShares)
+    .innerJoin(
+      locationShareViewers,
+      eq(locationShareViewers.shareId, locationShares.id),
+    )
+    .where(
+      and(
+        eq(locationShares.ownerUserId, ownerUserId),
+        eq(locationShareViewers.userId, viewerUserId),
+        isNull(locationShares.revokedAt),
+        gt(locationShares.expiresAt, now),
+      ),
+    )
+    .orderBy(desc(locationShares.expiresAt))
+    .limit(1);
+
+  if (existing) {
+    const renewBeforeMs = config.locationAutoPairRenewBeforeMinutes * 60 * 1000;
+    if (existing.expiresAt.getTime() - now.getTime() <= renewBeforeMs) {
+      await db
+        .update(locationShares)
+        .set({
+          expiresAt: new Date(now.getTime() + config.locationAutoPairTtlMinutes * 60 * 1000),
+        })
+        .where(eq(locationShares.id, existing.id));
+      return "renewed";
+    }
+    return "reused";
+  }
+
+  await createLocationShare(db, config, {
+    ownerUserId,
+    viewerUserIds: [viewerUserId],
+    ttlMinutes: config.locationAutoPairTtlMinutes,
+    label: AUTO_LOCATION_PAIR_LABEL,
+  });
+  return "created";
+}
+
 /** 만료/중지된 위치 공유를 삭제한다. point/viewer/key 는 FK cascade 로 함께 정리된다. */
 export async function cleanupExpiredLocationShares(
   db: Database,

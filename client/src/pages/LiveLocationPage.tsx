@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, Copy, ExternalLink, MapPin, Radio, Share2, Square } from "lucide-react";
+import { Clock, ArrowLeft, Copy, ExternalLink, MapPin, Radio, Share2, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { Alert, Avatar, Button, Card, Input, Label, Spinner, cn } from "../components/ui.tsx";
 import { useI18n } from "../i18n.tsx";
@@ -56,8 +56,10 @@ export function LiveLocationPage() {
   const { t, locale } = useI18n();
   const { session, identity } = useSession();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedShareId = searchParams.get("share");
+  const focusedMode = requestedShareId !== null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const appliedShareRef = useRef<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
@@ -106,8 +108,8 @@ export function LiveLocationPage() {
       setSelectedId(requestedShareId);
       return;
     }
-    if (!selectedId && shares.length > 0) setSelectedId(shares[0]!.id);
-  }, [shares, selectedId, requestedShareId]);
+    if (!focusedMode && !selectedId && shares.length > 0) setSelectedId(shares[0]!.id);
+  }, [shares, selectedId, requestedShareId, focusedMode]);
 
   const share = shares.find((item) => item.id === selectedId) ?? null;
   const contacts = useMemo(
@@ -290,15 +292,34 @@ export function LiveLocationPage() {
       className="mx-auto min-h-dvh w-full max-w-4xl space-y-4 overflow-y-auto bg-zinc-50 p-4"
       data-testid="live-location-page"
     >
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-700">
-          <Radio className="h-4 w-4" aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-zinc-900">{t("live.title")}</h1>
-          <p className="text-xs leading-relaxed text-zinc-500">{t("live.foregroundNote")}</p>
+      {focusedMode ? (
+        <div className="flex items-start gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate(-1)}
+            aria-label={t("chat.back")}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-semibold text-zinc-900">
+              {share?.ownerUsername ?? t("live.title")}
+            </h1>
+            <p className="text-xs leading-relaxed text-zinc-500">{t("live.viewerNote")}</p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-700">
+            <Radio className="h-4 w-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold text-zinc-900">{t("live.title")}</h1>
+            <p className="text-xs leading-relaxed text-zinc-500">{t("live.foregroundNote")}</p>
+          </div>
+        </div>
+      )}
 
       {error ? (
         <div className="space-y-1.5">
@@ -318,8 +339,9 @@ export function LiveLocationPage() {
         </div>
       ) : null}
 
-      <Card className="space-y-3 p-4">
-        <h2 className="text-sm font-semibold text-zinc-900">{t("live.new")}</h2>
+      {!focusedMode ? (
+        <Card className="space-y-3 p-4">
+          <h2 className="text-sm font-semibold text-zinc-900">{t("live.new")}</h2>
         <div>
           <Label>{t("live.viewers")}</Label>
           {contacts.length === 0 ? (
@@ -402,44 +424,47 @@ export function LiveLocationPage() {
           </Button>
         </div>
       </Card>
+      ) : null}
 
-      <div className="grid gap-4 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
-        <Card className="space-y-2 p-3">
-          <h2 className="text-sm font-semibold text-zinc-900">{t("live.active")}</h2>
-          {shares.length === 0 ? (
-            <p className="text-xs text-zinc-500">{t("live.empty")}</p>
-          ) : (
-            shares.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSelectedId(item.id)}
-                className={cn(
-                  "w-full rounded-lg border p-2 text-left transition",
-                  item.id === selectedId
-                    ? "border-accent-400 bg-accent-500/10"
-                    : "border-zinc-200 hover:border-zinc-300",
-                )}
-              >
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium text-zinc-900">
-                    {item.label?.trim() || item.ownerUsername}
-                  </span>
-                  {item.isOwner ? (
-                    <span className="shrink-0 rounded-full bg-accent-500/15 px-1.5 py-0.5 text-[10px] text-accent-800">
-                      {t("live.active")}
+      <div className={cn("grid gap-4", !focusedMode && "md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]")}>
+        {!focusedMode ? (
+          <Card className="space-y-2 p-3">
+            <h2 className="text-sm font-semibold text-zinc-900">{t("live.active")}</h2>
+            {shares.length === 0 ? (
+              <p className="text-xs text-zinc-500">{t("live.empty")}</p>
+            ) : (
+              shares.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelectedId(item.id)}
+                  className={cn(
+                    "w-full rounded-lg border p-2 text-left transition",
+                    item.id === selectedId
+                      ? "border-accent-400 bg-accent-500/10"
+                      : "border-zinc-200 hover:border-zinc-300",
+                  )}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-medium text-zinc-900">
+                      {item.label?.trim() || item.ownerUsername}
                     </span>
-                  ) : null}
-                </span>
-                <span className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-500">
-                  <span>{t("live.viewerCount", { count: item.viewerCount })}</span>
-                  <span aria-hidden>·</span>
-                  <span>{formatRemaining(item.expiresAt, locale)}</span>
-                </span>
-              </button>
-            ))
-          )}
-        </Card>
+                    {item.isOwner ? (
+                      <span className="shrink-0 rounded-full bg-accent-500/15 px-1.5 py-0.5 text-[10px] text-accent-800">
+                        {t("live.active")}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-500">
+                    <span>{t("live.viewerCount", { count: item.viewerCount })}</span>
+                    <span aria-hidden>·</span>
+                    <span>{formatRemaining(item.expiresAt, locale)}</span>
+                  </span>
+                </button>
+              ))
+            )}
+          </Card>
+        ) : null}
 
 
         <Card className="space-y-3 p-4">
@@ -541,33 +566,37 @@ export function LiveLocationPage() {
               ) : null}
             </>
           ) : (
-            <p className="text-xs text-zinc-500">{t("live.empty")}</p>
+            <p className="text-xs text-zinc-500">
+              {focusedMode ? t("live.shareUnavailable") : t("live.empty")}
+            </p>
           )}
         </Card>
       </div>
 
-      <Card className="space-y-2 p-4">
-        <h2 className="text-sm font-semibold text-zinc-900">{t("live.osTitle")}</h2>
-        <p className="text-xs leading-relaxed text-zinc-500">{t("live.osNote")}</p>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href="https://www.google.com/maps"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300"
-          >
-            {t("live.osMaps")} <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
-          <a
-            href="https://support.apple.com/guide/icloud/share-your-location-mm54b0b3d0/icloud"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300"
-          >
-            {t("live.osApple")} <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
-        </div>
-      </Card>
+      {!focusedMode ? (
+        <Card className="space-y-2 p-4">
+          <h2 className="text-sm font-semibold text-zinc-900">{t("live.osTitle")}</h2>
+          <p className="text-xs leading-relaxed text-zinc-500">{t("live.osNote")}</p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href="https://www.google.com/maps"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300"
+            >
+              {t("live.osMaps")} <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+            <a
+              href="https://support.apple.com/guide/icloud/share-your-location-mm54b0b3d0/icloud"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300"
+            >
+              {t("live.osApple")} <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+          </div>
+        </Card>
+      ) : null}
     </div>
   );
 }

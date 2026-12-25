@@ -634,6 +634,9 @@ const ko: Dictionary = {
   "live.shareUnavailable": "이 위치 공유를 찾을 수 없습니다. 이미 종료되었을 수 있습니다.",
   "live.openShare": "실시간 위치 보기",
   "live.openShareFrom": "{name}님의 실시간 위치 보기",
+  "live.lastKnownFrom": "{name}님의 마지막 확인 위치 보기",
+  "live.lastConfirmed": "마지막 확인",
+  "live.liveNow": "실시간",
   "call.empty": "통화 기록이 없습니다.",
 
   "call.videoTitle": "영상 통화",
@@ -1755,6 +1758,9 @@ const en: Dictionary = {
   "live.shareUnavailable": "This location share is unavailable. It may have ended.",
   "live.openShare": "View live location",
   "live.openShareFrom": "View {name}'s live location",
+  "live.lastKnownFrom": "View {name}'s last known location",
+  "live.lastConfirmed": "Last confirmed",
+  "live.liveNow": "Live",
   "call.empty": "No call history yet.",
 
   "call.videoTitle": "Video call",

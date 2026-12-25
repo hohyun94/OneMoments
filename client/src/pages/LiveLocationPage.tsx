@@ -22,6 +22,7 @@ import {
 } from "../lib/nativeLocation.ts";
 import {
   LIVE_LOCATION_TTL_OPTIONS,
+  LIVE_SHARE_FRESH_MS,
   createLiveShare,
   decryptLivePoint,
   fetchLivePoints,
@@ -81,6 +82,10 @@ export function LiveLocationPage() {
   const [copied, setCopied] = useState(false);
   const myAddress = useReverseGeocode(myLocation?.lat, myLocation?.lng, locale);
   const receivedAddress = useReverseGeocode(decrypted?.lat, decrypted?.lng, locale);
+  const receivedFresh =
+    decrypted !== null &&
+    Number.isFinite(Date.parse(decrypted.at)) &&
+    Date.now() - Date.parse(decrypted.at) <= LIVE_SHARE_FRESH_MS;
 
   const sharesQuery = useQuery({
     queryKey: ["live-shares"],
@@ -461,6 +466,12 @@ export function LiveLocationPage() {
                     <span aria-hidden>·</span>
                     <span>{formatRemaining(item.expiresAt, locale)}</span>
                   </span>
+                  {item.lastPointAt ? (
+                    <span className="mt-0.5 block text-[11px] text-zinc-500">
+                      {t("live.lastConfirmed")} ·{" "}
+                      {formatRelativeTime(item.lastPointAt, Date.now(), locale)}
+                    </span>
+                  ) : null}
                 </button>
               ))
             )}
@@ -535,6 +546,7 @@ export function LiveLocationPage() {
                         </p>
                       ) : null}
                       <p className="text-[11px] text-zinc-500">
+                        {receivedFresh ? t("live.liveNow") : t("live.lastConfirmed")} ·{" "}
                         {formatAccuracy(decrypted.accuracy)} ·{" "}
                         {formatRelativeTime(decrypted.at, Date.now(), locale)}
                       </p>

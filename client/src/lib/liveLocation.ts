@@ -27,22 +27,38 @@ export interface LiveShareSummary {
   lastPointAt: string | null;
 }
 
+/** 공유 세션이 살아 있고 마지막 위치가 남아 있는 incoming share를 찾는다. */
+export function findActiveIncomingShare(
+  shares: LiveShareSummary[],
+  participantUserIds: string[],
+  now = Date.now(),
+): LiveShareSummary | null {
+  const participants = new Set(participantUserIds);
+  let best: LiveShareSummary | null = null;
+  let bestAt = 0;
+  for (const share of shares) {
+    if (share.isOwner || !participants.has(share.ownerUserId)) continue;
+    if (Date.parse(share.expiresAt) <= now) continue;
+    if (!share.lastPointAt) continue;
+    const lastPointAt = Date.parse(share.lastPointAt);
+    if (!Number.isFinite(lastPointAt) || lastPointAt <= bestAt) continue;
+    best = share;
+    bestAt = lastPointAt;
+  }
+  return best;
+}
+
 /** 대화 참여자 중 다른 사람이 최근 위치를 공유 중인 세션을 찾는다. */
 export function findLiveIncomingShare(
   shares: LiveShareSummary[],
   participantUserIds: string[],
   now = Date.now(),
 ): LiveShareSummary | null {
-  const participants = new Set(participantUserIds);
-  return (
-    shares.find((share) => {
-      if (share.isOwner || !participants.has(share.ownerUserId)) return false;
-      if (Date.parse(share.expiresAt) <= now) return false;
-      if (!share.lastPointAt) return false;
-      const lastPointAt = Date.parse(share.lastPointAt);
-      return Number.isFinite(lastPointAt) && now - lastPointAt <= LIVE_SHARE_FRESH_MS;
-    }) ?? null
-  );
+  const active = findActiveIncomingShare(shares, participantUserIds, now);
+  if (!active || !active.lastPointAt) return null;
+  const lastPointAt = Date.parse(active.lastPointAt);
+  if (!Number.isFinite(lastPointAt)) return null;
+  return now - lastPointAt <= LIVE_SHARE_FRESH_MS ? active : null;
 }
 
 export interface LiveDevice {

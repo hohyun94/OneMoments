@@ -131,7 +131,8 @@ import {
 import { recoveredAtFor } from "../lib/recovery.ts";
 import {
   fetchLiveShares,
-  findLiveIncomingShare,
+  findActiveIncomingShare,
+  LIVE_SHARE_FRESH_MS,
 } from "../lib/liveLocation.ts";
 import { requestCurrentLocation } from "../lib/geolocation.ts";
 import {
@@ -777,9 +778,14 @@ export function ChatView({
     refetchInterval: 30_000,
   });
   const incomingLiveShare = useMemo(
-    () => findLiveIncomingShare(liveSharesQuery.data ?? [], liveParticipantIds),
+    () => findActiveIncomingShare(liveSharesQuery.data ?? [], liveParticipantIds),
     [liveSharesQuery.data, liveParticipantIds],
   );
+  const incomingLiveShareFresh = useMemo(() => {
+    if (!incomingLiveShare?.lastPointAt) return false;
+    const lastPointAt = Date.parse(incomingLiveShare.lastPointAt);
+    return Number.isFinite(lastPointAt) && Date.now() - lastPointAt <= LIVE_SHARE_FRESH_MS;
+  }, [incomingLiveShare]);
 
   // 부재중 통화 배지: 대화를 열면 확인 처리하고 목록 배지를 지운다.
   useEffect(() => {
@@ -1858,13 +1864,18 @@ export function ChatView({
                 onClick={() =>
                   navigate(`/live?share=${encodeURIComponent(incomingLiveShare.id)}`)
                 }
-                aria-label={t("live.openShareFrom", {
-                  name: incomingLiveShare.ownerUsername || t("chat.peerFallback"),
-                })}
-                title={t("live.openShareFrom", {
-                  name: incomingLiveShare.ownerUsername || t("chat.peerFallback"),
-                })}
-                className="shrink-0 rounded-md p-1 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+                aria-label={t(
+                  incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
+                  { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
+                )}
+                title={t(
+                  incomingLiveShareFresh ? "live.openShareFrom" : "live.lastKnownFrom",
+                  { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
+                )}
+                className={cn(
+                  "shrink-0 rounded-md p-1 hover:bg-zinc-100",
+                  incomingLiveShareFresh ? "text-emerald-600" : "text-amber-600",
+                )}
               >
                 <Radio className="h-3.5 w-3.5" aria-hidden />
               </button>

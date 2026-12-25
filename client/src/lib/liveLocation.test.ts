@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   LIVE_LOCATION_TTL_OPTIONS,
   LIVE_SHARE_FRESH_MS,
+  findActiveIncomingShare,
   findLiveIncomingShare,
   type LiveShareSummary,
 } from "./liveLocation.ts";
@@ -65,6 +66,15 @@ describe("live location helpers", () => {
         now,
       ),
     ).toBeNull();
+  });
+
+  it("keeps an active share available when its last point is stale", () => {
+    const now = Date.now();
+    const stale = share({
+      lastPointAt: new Date(now - LIVE_SHARE_FRESH_MS - 1).toISOString(),
+    });
+    expect(findLiveIncomingShare([stale], ["peer-1"], now)).toBeNull();
+    expect(findActiveIncomingShare([stale], ["peer-1"], now)?.id).toBe("share-1");
   });
 
   it("offers a seven-day session validity option", () => {

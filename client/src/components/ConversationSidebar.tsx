@@ -4,6 +4,7 @@
   Bookmark,
   Contact,
   LogOut,
+  Menu,
   MessageSquarePlus,
   PanelLeftClose,
   PhoneMissed,
@@ -81,6 +82,7 @@ export function ConversationSidebar({
   const [savedOpen, setSavedOpen] = useState(false);
   const [saved, setSaved] = useState<BookmarkRecord[]>([]);
   const [savedLoading, setSavedLoading] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   function openSavedMessages() {
     setSavedOpen(true);
@@ -123,6 +125,112 @@ export function ConversationSidebar({
     return displayNameOf(conversations.find((item) => item.id === conversationId));
   }
 
+  function closeMobileMenu() {
+    setMobileMenuOpen(false);
+  }
+
+  function menuItems() {
+    return (
+      <>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            closeMobileMenu();
+            openSavedMessages();
+          }}
+        >
+          <Bookmark className="h-4 w-4" aria-hidden />
+          {t("sidebar.saved.button")}
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            closeMobileMenu();
+            onOpenContacts();
+          }}
+        >
+          <Contact className="h-4 w-4" aria-hidden />
+          {t("nav.contacts")}
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            closeMobileMenu();
+            onOpenMoments();
+          }}
+        >
+          <Sparkles className="h-4 w-4" aria-hidden />
+          {t("nav.moments")}
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            closeMobileMenu();
+            navigate("/diary");
+          }}
+        >
+          <BookOpen className="h-4 w-4" aria-hidden />
+          {t("nav.diary")}
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            closeMobileMenu();
+            navigate("/live");
+          }}
+        >
+          <Navigation className="h-4 w-4" aria-hidden />
+          {t("live.nav")}
+        </Button>
+        {isAdmin ? (
+          <Button
+            variant="ghost"
+            className="w-full justify-start"
+            onClick={() => {
+              closeMobileMenu();
+              onOpenAdmin();
+            }}
+          >
+            <ShieldAlert className="h-4 w-4" aria-hidden />
+            {t("nav.admin")}
+          </Button>
+        ) : null}
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            closeMobileMenu();
+            onOpenDevices();
+          }}
+        >
+          <Smartphone className="h-4 w-4" aria-hidden />
+          {t("nav.devices")}
+        </Button>
+        {isAdmin ? <AndroidAppMenuItem /> : null}
+        <div className="flex items-center justify-between gap-2 px-1 py-2">
+          <span className="text-xs text-zinc-500">{t("nav.language")}</span>
+          <LanguageToggle />
+        </div>
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            closeMobileMenu();
+            onLogout();
+          }}
+        >
+          <LogOut className="h-4 w-4" aria-hidden />
+          {t("nav.logout")}
+        </Button>
+      </>
+    );
+  }
+
   return (
     <aside className="flex h-full w-full flex-col border-r border-zinc-200 bg-white md:w-80 md:shrink-0">
       <header className="border-b border-zinc-100 px-4 py-4">
@@ -152,6 +260,16 @@ export function ConversationSidebar({
                     : "bg-zinc-300",
               )}
             />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 md:hidden"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={t("nav.menu")}
+              title={t("nav.menu")}
+            >
+              <Menu className="h-4 w-4" aria-hidden />
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -338,63 +456,17 @@ export function ConversationSidebar({
         )}
       </nav>
 
-      <footer className="border-t border-zinc-100 p-2">
-        <Button variant="ghost" className="w-full justify-start" onClick={openSavedMessages}>
-          <Bookmark className="h-4 w-4" aria-hidden />
-          {t("sidebar.saved.button")}
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full justify-start"
-          onClick={onOpenContacts}
-        >
-          <Contact className="h-4 w-4" aria-hidden />
-          {t("nav.contacts")}
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full justify-start"
-          onClick={onOpenMoments}
-        >
-          <Sparkles className="h-4 w-4" aria-hidden />
-          {t("nav.moments")}
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full justify-start"
-          onClick={() => navigate("/diary")}
-        >
-          <BookOpen className="h-4 w-4" aria-hidden />
-          {t("nav.diary")}
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full justify-start"
-          onClick={() => navigate("/live")}
-        >
-          <Navigation className="h-4 w-4" aria-hidden />
-          {t("live.nav")}
-        </Button>
-        {isAdmin ? (
-          <Button variant="ghost" className="w-full justify-start" onClick={onOpenAdmin}>
-            <ShieldAlert className="h-4 w-4" aria-hidden />
-            {t("nav.admin")}
-          </Button>
-        ) : null}
-        <Button variant="ghost" className="w-full justify-start" onClick={onOpenDevices}>
-          <Smartphone className="h-4 w-4" aria-hidden />
-          {t("nav.devices")}
-        </Button>
-        {isAdmin ? <AndroidAppMenuItem /> : null}
-        <div className="flex items-center justify-between gap-2 px-1 py-2">
-          <span className="text-xs text-zinc-500">{t("nav.language")}</span>
-          <LanguageToggle />
-        </div>
-        <Button variant="ghost" className="w-full justify-start" onClick={onLogout}>
-          <LogOut className="h-4 w-4" aria-hidden />
-          {t("nav.logout")}
-        </Button>
+      <footer className="hidden border-t border-zinc-100 p-2 md:block">
+        {menuItems()}
       </footer>
+
+      <Dialog
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title={t("nav.menu")}
+      >
+        <div className="max-h-[70vh] space-y-1 overflow-y-auto">{menuItems()}</div>
+      </Dialog>
 
       <Dialog
         open={savedOpen}

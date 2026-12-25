@@ -62,6 +62,7 @@ const ko: Dictionary = {
   "nav.androidApp": "Android 앱 설치",
   "nav.logout": "로그아웃",
   "nav.language": "언어",
+  "nav.menu": "메뉴",
 
   "sidebar.newConversation": "새 대화",
   "sidebar.search.label": "메시지 검색",
@@ -1184,6 +1185,7 @@ const en: Dictionary = {
   "nav.androidApp": "Install Android app",
   "nav.logout": "Sign out",
   "nav.language": "Language",
+  "nav.menu": "Menu",
 
   "sidebar.newConversation": "New chat",
   "sidebar.search.label": "Search messages",

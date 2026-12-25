@@ -10,6 +10,10 @@
     <string name="native_login_password_hint">비밀번호를 입력하세요</string>
     <string name="native_login_submit">로그인</string>
     <string name="native_login_success">로그인되었습니다.</string>
+    <string name="native_update_title">업데이트</string>
+    <string name="native_update_message">새 버전 %1$s이 있습니다.</string>
+    <string name="native_update_apply">업데이트</string>
+    <string name="native_update_later">나중에</string>
     <string name="native_call_title">전화</string>
     <string name="native_call_unknown_caller">알 수 없는 발신자</string>
     <string name="native_call_incoming">수신 전화</string>

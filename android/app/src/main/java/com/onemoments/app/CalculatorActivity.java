@@ -21,6 +21,7 @@ import com.onemoments.app.nativecore.NativeCallService;
 import com.onemoments.app.nativecore.NativeLocationService;
 import com.onemoments.app.nativecore.NativeLocationViewerActivity;
 import com.onemoments.app.nativecore.NativeSession;
+import com.onemoments.app.nativecore.NativeUpdateChecker;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -62,6 +63,7 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         render();
         com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
         com.onemoments.app.nativecore.NativeLocationReader.readLatestAsync(this);
+        NativeUpdateChecker.check(this);
     }
 
     private void buildKeypad(GridLayout grid) {

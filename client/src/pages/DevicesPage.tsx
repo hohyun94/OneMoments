@@ -51,6 +51,10 @@ import { useSession } from "../session.tsx";
 import type { Device } from "../types.ts";
 import { ThemeSettings } from "../components/ThemeSettings.tsx";
 import { GoogleAccountSection } from "../components/GoogleAccountSection.tsx";
+import {
+  autoLocationOnChatStartEnabled,
+  setAutoLocationOnChatStart,
+} from "../lib/autoLocation.ts";
 
 export function DevicesPage() {
   const { t, locale } = useI18n();
@@ -84,6 +88,9 @@ export function DevicesPage() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
+  const [autoLocationOnChatStart, setAutoLocationOnChatStartState] = useState(
+    () => autoLocationOnChatStartEnabled(),
+  );
   const [idleBusy, setIdleBusy] = useState(false);
   const [idleMessage, setIdleMessage] = useState<string | null>(null);
   const [idleError, setIdleError] = useState<string | null>(null);
@@ -826,6 +833,31 @@ export function DevicesPage() {
               <Alert>{historyShareMessage}</Alert>
             </div>
           ) : null}
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold text-zinc-900">
+            {t("devices.autoLocationTitle")}
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+            {t("devices.autoLocationNote")}
+          </p>
+          <label className="mt-3 flex items-start gap-2 text-sm text-zinc-700">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-accent-600 focus:ring-accent-400"
+              checked={autoLocationOnChatStart}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setAutoLocationOnChatStart(enabled);
+                setAutoLocationOnChatStartState(enabled);
+              }}
+            />
+            <span>{t("devices.autoLocationToggle")}</span>
+          </label>
+          <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
+            {t("devices.autoLocationPermissionNote")}
+          </p>
         </Card>
 
         <GoogleAccountSection />

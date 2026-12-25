@@ -494,6 +494,12 @@ const ko: Dictionary = {
   "devices.historyShareOn": "기기 간 이력 공유를 켰습니다.",
   "devices.historyShareOff": "기기 간 이력 공유를 껐습니다.",
   "devices.historyShareFailed": "이력 공유 설정을 변경하지 못했습니다.",
+  "devices.autoLocationTitle": "채팅 시작 시 현재 위치",
+  "devices.autoLocationNote":
+    "이 기기에서 1:1 대화방을 열 때 현재 위치를 한 번만 보냅니다. 실시간 추적이나 백그라운드 위치 전송은 하지 않습니다. 상대도 이 기능을 켠 경우에만 상대 위치를 한 번 받습니다.",
+  "devices.autoLocationToggle": "대화방을 열 때 현재 위치 한 번 보내기 (기본 꺼짐)",
+  "devices.autoLocationPermissionNote":
+    "브라우저 위치 권한이 이미 허용된 경우에만 동작합니다. 권한 팝업은 자동으로 띄우지 않습니다.",
   "devices.themeTitle": "화면 설정",
   "devices.themeNote":
     "테마는 계정에 저장됩니다. 다른 기기에서는 새로고침하거나 다시 로그인할 때 적용되며, 로그인 전에는 이 브라우저의 마지막 설정을 사용합니다.",
@@ -1606,6 +1612,12 @@ const en: Dictionary = {
   "devices.historyShareOn": "History sharing across devices is on.",
   "devices.historyShareOff": "History sharing across devices is off.",
   "devices.historyShareFailed": "Could not update history sharing.",
+  "devices.autoLocationTitle": "Current location when opening a chat",
+  "devices.autoLocationNote":
+    "Sends your current location once when you open a 1:1 chat on this device. It does not track you in real time or send location in the background. You receive the other person's location only if they enabled this too.",
+  "devices.autoLocationToggle": "Send my current location once when opening a chat (off by default)",
+  "devices.autoLocationPermissionNote":
+    "Only works when browser location permission is already granted. It never opens a permission prompt automatically.",
   "devices.themeTitle": "Appearance",
   "devices.themeNote":
     "The theme is stored with your account. Other devices apply it on refresh or next sign-in; before signing in, this browser's last setting is used.",

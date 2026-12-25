@@ -25,6 +25,7 @@ import {
   Phone,
   Pin,
   Reply,
+  Radio,
   Search,
   Send,
   Settings,
@@ -47,7 +48,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, api } from "../lib/api.ts";
 import {
@@ -129,6 +130,7 @@ import {
   createLiveShare,
   fetchLiveShare,
   fetchLiveShares,
+  findActiveIncomingShare,
   pushLivePoint,
   type LiveDevice,
 } from "../lib/liveLocation.ts";
@@ -259,6 +261,7 @@ export function ChatView({
   onLeft: () => void;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { status: connection, sendTyping, typingUsers, onlineUsers } = useRealtime();
   const { t, locale } = useI18n();
   const { mapTileUrl, historySharingEnabled } = useSession();
@@ -794,6 +797,27 @@ export function ChatView({
   const blocked = isGroup ? null : conversation.blocked;
   const call = useCall();
   const canCall = !isGroup && call.enabled && Boolean(peer) && !peerDeleted && blocked === null;
+
+  // 대화 참여자가 나에게 실시간 위치를 공유 중이면 이름 옆에 표시한다.
+  const liveParticipantIds = useMemo(
+    () =>
+      isGroup
+        ? conversation.members.map((member) => member.id)
+        : peer
+          ? [peer.id]
+          : [],
+    [isGroup, conversation.members, peer],
+  );
+  const liveSharesQuery = useQuery({
+    queryKey: ["live-shares"],
+    queryFn: fetchLiveShares,
+    enabled: liveParticipantIds.length > 0,
+    refetchInterval: 30_000,
+  });
+  const incomingLiveShare = useMemo(
+    () => findActiveIncomingShare(liveSharesQuery.data ?? [], liveParticipantIds),
+    [liveSharesQuery.data, liveParticipantIds],
+  );
 
   // 부재중 통화 배지: 대화를 열면 확인 처리하고 목록 배지를 지운다.
   useEffect(() => {
@@ -1852,6 +1876,23 @@ export function ChatView({
             >
               {peerDisplayName}
             </h2>
+            {incomingLiveShare ? (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`/live?share=${encodeURIComponent(incomingLiveShare.id)}`)
+                }
+                aria-label={t("live.openShareFrom", {
+                  name: incomingLiveShare.ownerUsername || t("chat.peerFallback"),
+                })}
+                title={t("live.openShareFrom", {
+                  name: incomingLiveShare.ownerUsername || t("chat.peerFallback"),
+                })}
+                className="shrink-0 rounded-md p-1 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+              >
+                <Radio className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
             {!isGroup && peer && !peerDeleted && blocked === null && !peerOnline && peerRelativeSeen ? (
               <span
                 className="shrink-0 truncate text-[11px] font-normal text-zinc-400"

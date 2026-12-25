@@ -21,7 +21,7 @@ import { AppError } from "../http/errors.js";
  */
 
 export const MAX_LOCATION_VIEWERS = 20;
-export const MAX_LOCATION_TTL_MINUTES = 24 * 60;
+export const MAX_LOCATION_TTL_MINUTES = 7 * 24 * 60;
 export const MIN_LOCATION_TTL_MINUTES = 5;
 
 export interface LocationShareSummary {

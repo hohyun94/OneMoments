@@ -11,6 +11,8 @@ import type { DeviceKeyEnvelope } from "../types.ts";
  * 시청자에서 제외하면 이후 지점은 복호화되지 않는다.
  */
 
+export const LIVE_LOCATION_TTL_OPTIONS = [15, 60, 480, 1440, 10080] as const;
+
 export interface LiveShareSummary {
   id: string;
   label: string | null;
@@ -20,6 +22,23 @@ export interface LiveShareSummary {
   viewerCount: number;
   expiresAt: string;
   lastPointAt: string | null;
+}
+
+/** 대화 참여자 중 다른 사람이 나에게 공유 중인 활성 위치 세션을 찾는다. */
+export function findActiveIncomingShare(
+  shares: LiveShareSummary[],
+  participantUserIds: string[],
+  now = Date.now(),
+): LiveShareSummary | null {
+  const participants = new Set(participantUserIds);
+  return (
+    shares.find(
+      (share) =>
+        !share.isOwner &&
+        participants.has(share.ownerUserId) &&
+        Date.parse(share.expiresAt) > now,
+    ) ?? null
+  );
 }
 
 export interface LiveDevice {

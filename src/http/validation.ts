@@ -517,7 +517,7 @@ export const createDiaryEntryBodySchema = z.object({
 
 export const createLocationShareBodySchema = z.object({
   viewerUserIds: z.array(z.string().uuid()).min(1).max(20),
-  ttlMinutes: z.number().int().min(5).max(1440),
+  ttlMinutes: z.number().int().min(5).max(10080),
   label: z.string().trim().max(40).optional(),
 });
 

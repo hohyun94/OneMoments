@@ -47,12 +47,14 @@
 | GET | `/api/location-shares/:id/points?since=` | 내 기기 봉투가 있는 지점(최신순, 최대 200) |
 | DELETE | `/api/location-shares/:id` | 공유 중지(소유자만) |
 
-제한: 시청자 최대 20명, TTL 5분~24시간, 위치 전송 120회/분(클라이언트는 30초 간격).
+제한: 시청자 최대 20명, TTL 5분~7일, 위치 전송 120회/분(클라이언트는 30초 간격).
 
 ## 클라이언트
 
 - `/live` 화면(`LiveLocationPage`): 대상 선택 → 시작 → `watchPosition` 추적 →
   30초마다 1건 전송. 목록은 15초 주기로 새 지점을 가져와 최신 1건을 복호화해 보여준다.
+- 대화 헤더에서 상대가 나에게 공유 중인 활성 세션을 `Radio` 아이콘으로 표시한다.
+  아이콘을 누르면 `/live?share=<shareId>`로 이동해 해당 세션을 바로 선택한다.
 - 위치 전송은 `pushLivePoint`, 복호화는 `decryptLivePoint`(`client/src/lib/liveLocation.ts`).
 - 복호화 실패(내 봉투 없음/서명 불일치)는 조용히 무시하고 "아직 위치를 받지 못했습니다" 로 표시한다.
 

@@ -595,6 +595,7 @@ const ko: Dictionary = {
   "live.ttl60": "1시간",
   "live.ttl480": "8시간",
   "live.ttl1440": "24시간",
+  "live.ttl10080": "1주일",
   "live.label": "이름 (선택)",
   "live.start": "공유 시작",
   "live.starting": "시작 중…",
@@ -623,6 +624,8 @@ const ko: Dictionary = {
   "live.backgroundNote": "권한이 필요합니다.",
   "live.backgroundNotify": "실행 중",
   "live.openSettings": "앱 설정 열기",
+  "live.openShare": "실시간 위치 보기",
+  "live.openShareFrom": "{name}님의 실시간 위치 보기",
   "call.empty": "통화 기록이 없습니다.",
 
   "call.videoTitle": "영상 통화",
@@ -1705,6 +1708,7 @@ const en: Dictionary = {
   "live.ttl60": "1 hour",
   "live.ttl480": "8 hours",
   "live.ttl1440": "24 hours",
+  "live.ttl10080": "7 days",
   "live.label": "Name (optional)",
   "live.start": "Start sharing",
   "live.starting": "Starting…",
@@ -1733,6 +1737,8 @@ const en: Dictionary = {
   "live.backgroundNote": "Permission required.",
   "live.backgroundNotify": "Running",
   "live.openSettings": "Open app settings",
+  "live.openShare": "View live location",
+  "live.openShareFrom": "View {name}'s live location",
   "call.empty": "No call history yet.",
 
   "call.videoTitle": "Video call",

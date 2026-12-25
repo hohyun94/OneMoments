@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock, Copy, ExternalLink, MapPin, Radio, Share2, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { Alert, Avatar, Button, Card, Input, Label, Spinner, cn } from "../components/ui.tsx";
 import { useI18n } from "../i18n.tsx";
@@ -19,6 +20,7 @@ import {
   supportsBackgroundLocation,
 } from "../lib/nativeLocation.ts";
 import {
+  LIVE_LOCATION_TTL_OPTIONS,
   createLiveShare,
   decryptLivePoint,
   fetchLivePoints,
@@ -32,7 +34,7 @@ import { formatAccuracy, formatCoordinates, locationMapLink } from "../lib/locat
 import { useReverseGeocode } from "../lib/useReverseGeocode.ts";
 import type { ContactView } from "../types.ts";
 
-const TTL_OPTIONS = [15, 60, 480, 1440] as const;
+const TTL_OPTIONS = LIVE_LOCATION_TTL_OPTIONS;
 /** 위치 전송 간격(ms). 서버 한도(120/분)보다 훨씬 느리게 유지한다. */
 const PUSH_INTERVAL_MS = 30_000;
 const POLL_INTERVAL_MS = 15_000;
@@ -54,7 +56,10 @@ export function LiveLocationPage() {
   const { t, locale } = useI18n();
   const { session, identity } = useSession();
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const requestedShareId = searchParams.get("share");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const appliedShareRef = useRef<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [viewers, setViewers] = useState<string[]>([]);
   const [ttlMinutes, setTtlMinutes] = useState<number>(60);
@@ -92,8 +97,17 @@ export function LiveLocationPage() {
   const shares = sharesQuery.data ?? [];
   useEffect(() => {
     if (selectedId && !shares.some((share) => share.id === selectedId)) setSelectedId(null);
+    if (
+      requestedShareId &&
+      requestedShareId !== appliedShareRef.current &&
+      shares.some((share) => share.id === requestedShareId)
+    ) {
+      appliedShareRef.current = requestedShareId;
+      setSelectedId(requestedShareId);
+      return;
+    }
     if (!selectedId && shares.length > 0) setSelectedId(shares[0]!.id);
-  }, [shares, selectedId]);
+  }, [shares, selectedId, requestedShareId]);
 
   const share = shares.find((item) => item.id === selectedId) ?? null;
   const contacts = useMemo(

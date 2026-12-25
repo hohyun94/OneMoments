@@ -1852,7 +1852,7 @@ export function ChatView({
           <div className="flex items-center gap-1">
             <h2
               className={cn(
-                "truncate text-sm font-semibold",
+                "min-w-0 flex-1 truncate text-sm font-semibold",
                 peerDeleted ? "text-zinc-400" : "text-zinc-900",
               )}
             >
@@ -1873,11 +1873,11 @@ export function ChatView({
                   { name: incomingLiveShare.ownerUsername || t("chat.peerFallback") },
                 )}
                 className={cn(
-                  "shrink-0 rounded-md p-1 hover:bg-zinc-100",
+                  "shrink-0 rounded-md p-1.5 hover:bg-zinc-100",
                   incomingLiveShareFresh ? "text-emerald-600" : "text-amber-600",
                 )}
               >
-                <Radio className="h-3.5 w-3.5" aria-hidden />
+                <Radio className="h-4 w-4" aria-hidden />
               </button>
             ) : null}
             {!isGroup && peer && !peerDeleted && blocked === null && !peerOnline && peerRelativeSeen ? (

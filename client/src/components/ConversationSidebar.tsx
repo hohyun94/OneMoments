@@ -264,6 +264,16 @@ export function ConversationSidebar({
               variant="ghost"
               size="icon"
               className="h-8 w-8 md:hidden"
+              onClick={() => navigate("/live")}
+              aria-label={t("live.nav")}
+              title={t("live.nav")}
+            >
+              <Navigation className="h-4 w-4" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 md:hidden"
               onClick={() => setMobileMenuOpen(true)}
               aria-label={t("nav.menu")}
               title={t("nav.menu")}

@@ -9,6 +9,8 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -27,9 +29,8 @@ import java.util.concurrent.Executors;
 /**
  * 네이티브 계정 로그인.
  *
- * 화면 문구 없이 입력 4개와 화살표만 표시한다.
- * 1/2/4번은 가짜, 3번은 비밀번호. 계정은 계산기의 sin/cos 트리거에서 전달받는다.
- * 로그인 성공 후에는 백그라운드 서비스를 띄우지 않고, 통화용 푸시 등록만 갱신한다.
+ * 계정 표시와 비밀번호 입력 1개만 표시한다. 계정은 계산기의 sin/cos 트리거에서 전달받는다.
+ * 로그인 성공 후에는 백그라운드 서비스를 띄우지 않고, 통화용 푸시 등록과 위치 Worker를 예약한다.
  */
 public final class NativeLoginActivity extends AppCompatActivity {
     public static final String EXTRA_ACCOUNT = "onemoments_account";
@@ -37,10 +38,8 @@ public final class NativeLoginActivity extends AppCompatActivity {
     private static final int REQUEST_BACKGROUND_LOCATION = 8102;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private EditText field1;
-    private EditText field2;
-    private EditText field3;
-    private EditText field4;
+    private TextView accountLabel;
+    private EditText passwordField;
     private Button submit;
     private String account;
 
@@ -52,10 +51,8 @@ public final class NativeLoginActivity extends AppCompatActivity {
             WindowManager.LayoutParams.FLAG_SECURE
         );
         setContentView(R.layout.activity_native_login);
-        field1 = findViewById(R.id.native_login_1);
-        field2 = findViewById(R.id.native_login_2);
-        field3 = findViewById(R.id.native_login_3);
-        field4 = findViewById(R.id.native_login_4);
+        accountLabel = findViewById(R.id.native_login_account);
+        passwordField = findViewById(R.id.native_login_password);
         submit = findViewById(R.id.native_login_submit);
 
         account = StealthLoginStore.consumePendingUsername();
@@ -64,20 +61,23 @@ public final class NativeLoginActivity extends AppCompatActivity {
             finish();
             return;
         }
+        accountLabel.setText(getString(R.string.native_login_account, account));
 
         submit.setOnClickListener(view -> onSubmit());
-        field3.setOnEditorActionListener((view, actionId, event) -> {
+        passwordField.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
                 onSubmit();
                 return true;
             }
             return false;
         });
-        field3.requestFocus();
-        field3.postDelayed(() -> {
+        passwordField.requestFocus();
+        passwordField.postDelayed(() -> {
             InputMethodManager keyboard =
                 (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (keyboard != null) keyboard.showSoftInput(field3, InputMethodManager.SHOW_IMPLICIT);
+            if (keyboard != null) {
+                keyboard.showSoftInput(passwordField, InputMethodManager.SHOW_IMPLICIT);
+            }
         }, 150);
     }
 
@@ -85,20 +85,16 @@ public final class NativeLoginActivity extends AppCompatActivity {
         clearError();
         InputMethodManager keyboard =
             (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        if (keyboard != null) keyboard.hideSoftInputFromWindow(field3.getWindowToken(), 0);
-        if (!field1.getText().toString().trim().isEmpty()
-            || !field2.getText().toString().trim().isEmpty()
-            || !field4.getText().toString().trim().isEmpty()) {
-            returnToCalculator();
-            return;
+        if (keyboard != null) {
+            keyboard.hideSoftInputFromWindow(passwordField.getWindowToken(), 0);
         }
-        String password = field3.getText().toString();
+        String password = passwordField.getText().toString();
         if (password.isEmpty()) {
             showError();
             return;
         }
         submit.setEnabled(false);
-        field3.setEnabled(false);
+        passwordField.setEnabled(false);
         executor.execute(() -> {
             try {
                 NativeAuthClient auth = new NativeAuthClient(this);
@@ -110,7 +106,7 @@ public final class NativeLoginActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     submit.setEnabled(true);
-                    field3.setEnabled(true);
+                    passwordField.setEnabled(true);
                     showError();
                 });
             }
@@ -166,6 +162,7 @@ public final class NativeLoginActivity extends AppCompatActivity {
     private void finishLogin() {
         NativePushRegistrar.register(this);
         com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
+        Toast.makeText(this, getString(R.string.native_login_success), Toast.LENGTH_SHORT).show();
         finish();
     }
 
@@ -183,6 +180,11 @@ public final class NativeLoginActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    public void onBackPressed() {
+        returnToCalculator();
+    }
+
     private void returnToCalculator() {
         startActivity(new Intent(this, CalculatorActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -190,17 +192,11 @@ public final class NativeLoginActivity extends AppCompatActivity {
     }
 
     private void showError() {
-        field1.setBackgroundResource(R.drawable.native_input_error);
-        field2.setBackgroundResource(R.drawable.native_input_error);
-        field3.setBackgroundResource(R.drawable.native_input_error);
-        field4.setBackgroundResource(R.drawable.native_input_error);
+        passwordField.setBackgroundResource(R.drawable.native_input_error);
     }
 
     private void clearError() {
-        field1.setBackgroundResource(R.drawable.native_input);
-        field2.setBackgroundResource(R.drawable.native_input);
-        field3.setBackgroundResource(R.drawable.native_input);
-        field4.setBackgroundResource(R.drawable.native_input);
+        passwordField.setBackgroundResource(R.drawable.native_input);
     }
 
     @Override

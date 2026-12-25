@@ -7,60 +7,34 @@
     android:orientation="vertical"
     android:padding="24dp">
 
-    <EditText
-        android:id="@+id/native_login_1"
+    <TextView
+        android:id="@+id/native_login_account"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:background="@drawable/native_input"
-        android:importantForAutofill="no"
-        android:inputType="textNoSuggestions"
-        android:maxLength="64"
-        android:paddingLeft="14dp"
-        android:paddingRight="14dp"
-        android:singleLine="true"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="18dp"
+        android:gravity="center"
         android:textColor="@color/calculator_display_text"
-        android:textSize="16sp" />
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:text="@string/native_login_password_label"
+        android:textColor="@color/calculator_display_text"
+        android:textSize="13sp" />
 
     <EditText
-        android:id="@+id/native_login_2"
+        android:id="@+id/native_login_password"
         android:layout_width="match_parent"
         android:layout_height="52dp"
-        android:layout_marginTop="8dp"
         android:background="@drawable/native_input"
+        android:hint="@string/native_login_password_hint"
         android:importantForAutofill="no"
-        android:inputType="textNoSuggestions"
-        android:maxLength="64"
-        android:paddingLeft="14dp"
-        android:paddingRight="14dp"
-        android:singleLine="true"
-        android:textColor="@color/calculator_display_text"
-        android:textSize="16sp" />
-
-    <EditText
-        android:id="@+id/native_login_3"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/native_input"
-        android:importantForAutofill="no"
-        android:inputType="textPassword"
         android:imeOptions="actionDone"
+        android:inputType="textPassword"
         android:maxLength="200"
-        android:paddingLeft="14dp"
-        android:paddingRight="14dp"
-        android:singleLine="true"
-        android:textColor="@color/calculator_display_text"
-        android:textSize="16sp" />
-
-    <EditText
-        android:id="@+id/native_login_4"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/native_input"
-        android:importantForAutofill="no"
-        android:inputType="textNoSuggestions"
-        android:maxLength="64"
         android:paddingLeft="14dp"
         android:paddingRight="14dp"
         android:singleLine="true"
@@ -73,7 +47,7 @@
         android:layout_height="52dp"
         android:layout_marginTop="18dp"
         android:backgroundTint="#E7EAEC"
-        android:text="→"
+        android:text="@string/native_login_submit"
         android:textColor="#101418"
-        android:textSize="22sp" />
+        android:textSize="18sp" />
 </LinearLayout>

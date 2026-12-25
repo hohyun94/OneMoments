@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 알림·설정에 표시되는 중립 아이콘. 런처 아이콘은 CalculatorActivity가 계산기로 덮어쓴다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M0,0h512v512h-512z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M140,168c0,-22 18,-40 40,-40h152c22,0 40,18 40,40v112c0,22 -18,40 -40,40H236l-72,64v-64h-4c-11,0 -20,-9 -20,-20V168z" />
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M200,208a16,16 0,1 0,0,32a16,16 0,1 0,0,-32" />
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M256,208a16,16 0,1 0,0,32a16,16 0,1 0,0,-32" />
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M312,208a16,16 0,1 0,0,32a16,16 0,1 0,0,-32" />
+</vector>

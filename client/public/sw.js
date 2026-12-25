@@ -116,16 +116,21 @@ function conversationIdFromClientUrl(value) {
 
 /** 이미 같은 대화를 보고 있는 창이 있으면 OS 알림을 새로 띄우지 않는다. */
 async function isConversationFocused(conversationId) {
-  const clients = await self.clients.matchAll({
-    type: "window",
-    includeUncontrolled: true,
-  });
-  return clients.some(
-    (client) =>
-      client.focused &&
-      client.visibilityState === "visible" &&
-      conversationIdFromClientUrl(client.url) === conversationId,
-  );
+  try {
+    const clients = await self.clients.matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    });
+    return clients.some(
+      (client) =>
+        client.focused &&
+        client.visibilityState === "visible" &&
+        conversationIdFromClientUrl(client.url) === conversationId,
+    );
+  } catch {
+    // 창 목록을 읽지 못하면 알림을 막지 않는다.
+    return false;
+  }
 }
 
 self.addEventListener("push", (event) => {

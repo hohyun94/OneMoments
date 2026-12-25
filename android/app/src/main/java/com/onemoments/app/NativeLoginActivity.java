@@ -18,6 +18,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.onemoments.app.nativecore.NativeAuthClient;
+import com.onemoments.app.nativecore.NativeAuthException;
 import com.onemoments.app.nativecore.NativePushRegistrar;
 import com.onemoments.app.nativecore.NativeSession;
 
@@ -103,6 +104,16 @@ public final class NativeLoginActivity extends AppCompatActivity {
                     if (session != null && !isFinishing()) requestPermissionsAndStart();
                 });
             } catch (Exception error) {
+                if (error instanceof NativeAuthException
+                    && ((NativeAuthException) error).status == 401) {
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        // 인증 실패는 화면에 노출하지 않고 계산기로 조용히 돌아간다.
+                        passwordField.setText("");
+                        returnToCalculator();
+                    });
+                    return;
+                }
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     submit.setEnabled(true);

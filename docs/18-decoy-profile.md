@@ -61,6 +61,8 @@ node scripts/decoy-admin.mjs enable --alias <id>
 ```
 
 - 로그인 화면에는 decoy 안내가 없다.
+- 네이티브 로그인에서 일반 인증 실패(401)는 오류를 표시하지 않고 계산기로 복귀한다.
+  decoy 비밀번호는 별도로 설정된 경우에만 서버 decoy 프로필 세션을 만든다.
 - 실패 응답은 실제/decoy 모두 동일한 `Invalid username or password`.
 - 같은 브라우저에서 두 프로필의 identity를 각각 저장하며, 비밀번호에 해당하는 기기에서만 로그인된다.
 - decoy 첫 로그인 시 decoy 전용 기기 키가 생성·등록된다.

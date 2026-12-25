@@ -58,6 +58,34 @@ export async function bootstrapAndroidRelease() {
     const localManifest = await readFile(manifestPath, "utf8")
       .then((text) => JSON.parse(text))
       .catch(() => null);
+    const localVersionCode =
+      typeof localManifest?.versionCode === "number" ? localManifest.versionCode : null;
+    const localFile =
+      typeof localManifest?.file === "string" &&
+      /^[A-Za-z0-9._-]+\.apk$/.test(localManifest.file)
+        ? localManifest.file
+        : null;
+    // 롤링 배포 중 구 컨테이너가 더 낮은 릴리스 URL 을 바라보고 같은 볼륨을
+    // 덮어쓰는 사고를 막는다. 로컬 릴리스가 더 최신이면 그대로 둔다.
+    if (
+      localVersionCode !== null &&
+      localVersionCode > manifest.versionCode &&
+      localFile &&
+      (await exists(path.join(dir, localFile)))
+    ) {
+      await recordStatus({
+        ok: true,
+        versionCode: localVersionCode,
+        versionName:
+          typeof localManifest.versionName === "string"
+            ? localManifest.versionName
+            : undefined,
+        file: localFile,
+        skipped: true,
+        reason: "local release is newer",
+      });
+      return true;
+    }
     if (
       localManifest?.versionCode === manifest.versionCode &&
       (await exists(apkPath))

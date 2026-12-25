@@ -67,6 +67,7 @@ export interface AndroidBootstrapStatus {
   versionName?: string;
   file?: string;
   skipped?: boolean;
+  reason?: string;
   manifestUrl?: string;
 }
 
@@ -79,6 +80,7 @@ const bootstrapStatusSchema = z.object({
   versionName: z.string().max(64).optional(),
   file: apkFileNameSchema.optional(),
   skipped: z.boolean().optional(),
+  reason: z.string().max(100).optional(),
   manifestUrl: z.string().max(500).optional(),
 });
 

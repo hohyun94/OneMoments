@@ -211,18 +211,24 @@ export async function sendMessagePushes(
   config: Config,
   input: {
     message: MessageRow;
+    /** 대화 참여자(발신자 포함). 아래 senderUserId 는 알림 대상에서 제외한다. */
     participantUserIds: string[];
     mutedUserIds?: string[];
+    /** 발신자 계정 — 같은 계정의 다른 기기/구독에도 본인 메시지 알림을 보내지 않는다. */
+    senderUserId: string;
     senderDeviceId: string;
   },
 ): Promise<void> {
   const muted = new Set(input.mutedUserIds ?? []);
-  const subscriptions = (
-    await listActiveSubscriptions(db, {
-      userIds: input.participantUserIds,
-      excludeDeviceId: input.senderDeviceId,
-    })
-  ).filter((subscription) => !muted.has(subscription.userId));
+  const recipientUserIds = input.participantUserIds.filter(
+    (userId) => userId !== input.senderUserId && !muted.has(userId),
+  );
+  if (recipientUserIds.length === 0) return;
+
+  const subscriptions = await listActiveSubscriptions(db, {
+    userIds: recipientUserIds,
+    excludeDeviceId: input.senderDeviceId,
+  });
   if (subscriptions.length === 0) return;
 
   await deliverPushes(db, config, subscriptions, messagePushPayload(input.message));

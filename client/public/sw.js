@@ -104,6 +104,30 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+function conversationIdFromClientUrl(value) {
+  try {
+    const pathname = new URL(value).pathname;
+    const match = pathname.match(/^\/c\/([^/?#]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 이미 같은 대화를 보고 있는 창이 있으면 OS 알림을 새로 띄우지 않는다. */
+async function isConversationFocused(conversationId) {
+  const clients = await self.clients.matchAll({
+    type: "window",
+    includeUncontrolled: true,
+  });
+  return clients.some(
+    (client) =>
+      client.focused &&
+      client.visibilityState === "visible" &&
+      conversationIdFromClientUrl(client.url) === conversationId,
+  );
+}
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try {
@@ -146,7 +170,28 @@ self.addEventListener("push", (event) => {
     },
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    (async () => {
+      // 메시지 알림은 해당 대화를 이미 보고 있는 창에서는 띄우지 않는다.
+      if (
+        !isCall &&
+        typeof payload.conversationId === "string" &&
+        (await isConversationFocused(payload.conversationId))
+      ) {
+        // 이전에 남아 있던 같은 대화의 OS 알림도 정리한다.
+        try {
+          const existing = await self.registration.getNotifications({
+            tag: options.tag,
+          });
+          for (const notification of existing) notification.close();
+        } catch {
+          // 알림 정리는 best-effort.
+        }
+        return;
+      }
+      await self.registration.showNotification(title, options);
+    })(),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

@@ -351,6 +351,7 @@ describe("web push", () => {
       await sendMessagePushes(ctx.db, vapidTestConfig(), {
         message,
         participantUserIds: [userId],
+        senderUserId: message.senderUserId,
         senderDeviceId: randomUUID(),
       });
       const body = received as Buffer | null;
@@ -363,12 +364,23 @@ describe("web push", () => {
       expect(payload.body).toBe("새 메시지가 도착했습니다.");
       expect(JSON.stringify(payload)).not.toContain("ciphertext");
 
+      // 발신자 본인 계정의 다른 구독에는 본인 메시지 알림을 보내지 않는다.
+      received = null;
+      await sendMessagePushes(ctx.db, vapidTestConfig(), {
+        message,
+        participantUserIds: [userId],
+        senderUserId: userId,
+        senderDeviceId: randomUUID(),
+      });
+      expect(received).toBeNull();
+
       // 음소거한 사용자에게는 보내지 않는다.
       received = null;
       await sendMessagePushes(ctx.db, vapidTestConfig(), {
         message,
         participantUserIds: [userId],
         mutedUserIds: [userId],
+        senderUserId: message.senderUserId,
         senderDeviceId: randomUUID(),
       });
       expect(received).toBeNull();

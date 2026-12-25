@@ -186,6 +186,7 @@ export async function sendEncryptedMessage(
       message: result.message,
       participantUserIds,
       mutedUserIds,
+      senderUserId: input.senderUserId,
       senderDeviceId: input.senderDeviceId,
     }).catch(logPushFailure);
     void sendMessageFcm(db, config, {
@@ -193,6 +194,7 @@ export async function sendEncryptedMessage(
       messageId: result.message.id,
       participantUserIds,
       mutedUserIds,
+      senderUserId: input.senderUserId,
       senderDeviceId: input.senderDeviceId,
       // 앱을 보고 있는(WS 연결) 기기는 WS 로 바로 표시되므로 FCM 알림에서 제외한다.
       onlineDeviceIds: participantUserIds.flatMap((userId) =>

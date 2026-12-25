@@ -267,6 +267,8 @@ export interface MessageFcmInput {
   participantUserIds: string[];
   /** 알림을 음소거한 참여자(제외). */
   mutedUserIds?: string[];
+  /** 발신자 계정 — 같은 계정의 다른 기기/구독에도 본인 메시지 알림을 보내지 않는다. */
+  senderUserId: string;
   /** 발신 기기 — 그 기기에는 보내지 않는다. */
   senderDeviceId: string;
   /** WS 로 연결된(앱을 보고 있는) 기기 — 앱 안에서 WS 로 표시되므로 제외한다. */
@@ -301,7 +303,9 @@ export async function sendMessageFcm(
 ): Promise<void> {
   if (!config.fcm) return;
   const muted = new Set(input.mutedUserIds ?? []);
-  const userIds = input.participantUserIds.filter((userId) => !muted.has(userId));
+  const userIds = input.participantUserIds.filter(
+    (userId) => userId !== input.senderUserId && !muted.has(userId),
+  );
   if (userIds.length === 0) return;
 
   const tokens = await db

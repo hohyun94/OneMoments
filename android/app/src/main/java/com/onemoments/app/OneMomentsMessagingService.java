@@ -62,12 +62,13 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
 
         ensureMessageChannel();
 
-        Intent intent = new Intent(this, CalculatorActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
+        Intent dismissIntent = new Intent(this, NotificationDismissReceiver.class)
+            .putExtra(NotificationDismissReceiver.EXTRA_TAG, tag)
+            .putExtra(NotificationDismissReceiver.EXTRA_ID, MESSAGE_NOTIFICATION_ID);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(
             this,
             6001,
-            intent,
+            dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 

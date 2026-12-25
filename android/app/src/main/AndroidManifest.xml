@@ -58,6 +58,11 @@
             android:turnScreenOn="true"
             android:exported="false" />
 
+        <!-- 메시지 알림 탭: 계산기 화면을 열지 않고 알림만 닫는다. -->
+        <receiver
+            android:name=".NotificationDismissReceiver"
+            android:exported="false" />
+
         <!-- FCM data 메시지를 통화/부재중 로컬 알림으로 바꾼다. -->
         <service
             android:name=".OneMomentsMessagingService"

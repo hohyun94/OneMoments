@@ -13,6 +13,9 @@ import type { DeviceKeyEnvelope } from "../types.ts";
 
 export const LIVE_LOCATION_TTL_OPTIONS = [15, 60, 480, 1440, 10080] as const;
 
+/** 이 시간 안에 새 위치가 도착해야 '실시간'으로 표시한다. */
+export const LIVE_SHARE_FRESH_MS = 2 * 60_000;
+
 export interface LiveShareSummary {
   id: string;
   label: string | null;
@@ -24,20 +27,21 @@ export interface LiveShareSummary {
   lastPointAt: string | null;
 }
 
-/** 대화 참여자 중 다른 사람이 나에게 공유 중인 활성 위치 세션을 찾는다. */
-export function findActiveIncomingShare(
+/** 대화 참여자 중 다른 사람이 최근 위치를 공유 중인 세션을 찾는다. */
+export function findLiveIncomingShare(
   shares: LiveShareSummary[],
   participantUserIds: string[],
   now = Date.now(),
 ): LiveShareSummary | null {
   const participants = new Set(participantUserIds);
   return (
-    shares.find(
-      (share) =>
-        !share.isOwner &&
-        participants.has(share.ownerUserId) &&
-        Date.parse(share.expiresAt) > now,
-    ) ?? null
+    shares.find((share) => {
+      if (share.isOwner || !participants.has(share.ownerUserId)) return false;
+      if (Date.parse(share.expiresAt) <= now) return false;
+      if (!share.lastPointAt) return false;
+      const lastPointAt = Date.parse(share.lastPointAt);
+      return Number.isFinite(lastPointAt) && now - lastPointAt <= LIVE_SHARE_FRESH_MS;
+    }) ?? null
   );
 }
 

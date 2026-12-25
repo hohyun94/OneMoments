@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   LIVE_LOCATION_TTL_OPTIONS,
-  findActiveIncomingShare,
+  LIVE_SHARE_FRESH_MS,
+  findLiveIncomingShare,
   type LiveShareSummary,
 } from "./liveLocation.ts";
 
@@ -15,47 +16,59 @@ function share(overrides: Partial<LiveShareSummary> = {}): LiveShareSummary {
     isOwner: false,
     viewerCount: 1,
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    lastPointAt: null,
+    lastPointAt: new Date(Date.now() - 30_000).toISOString(),
     ...overrides,
   };
 }
 
 describe("live location helpers", () => {
-  it("finds an active incoming share from a conversation participant", () => {
-    const found = findActiveIncomingShare(
-      [share()],
-      ["peer-1"],
-      Date.parse("2026-12-25T00:00:00.000Z"),
-    );
+  it("finds a fresh incoming share from a conversation participant", () => {
+    const now = Date.now();
+    const found = findLiveIncomingShare([share()], ["peer-1"], now);
     expect(found?.id).toBe("share-1");
   });
 
-  it("ignores own, expired, and unrelated shares", () => {
-    const now = Date.parse("2026-12-25T00:00:00.000Z");
+  it("ignores own, expired, stale, and unrelated shares", () => {
+    const now = Date.now();
     expect(
-      findActiveIncomingShare(
-        [share({ isOwner: true })],
-        ["peer-1"],
-        now,
-      ),
+      findLiveIncomingShare([share({ isOwner: true })], ["peer-1"], now),
     ).toBeNull();
     expect(
-      findActiveIncomingShare(
+      findLiveIncomingShare(
         [share({ expiresAt: new Date(now - 1).toISOString() })],
         ["peer-1"],
         now,
       ),
     ).toBeNull();
     expect(
-      findActiveIncomingShare(
+      findLiveIncomingShare(
+        [
+          share({
+            lastPointAt: new Date(now - LIVE_SHARE_FRESH_MS - 1).toISOString(),
+          }),
+        ],
+        ["peer-1"],
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      findLiveIncomingShare(
         [share({ ownerUserId: "someone-else" })],
+        ["peer-1"],
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      findLiveIncomingShare(
+        [share({ lastPointAt: null })],
         ["peer-1"],
         now,
       ),
     ).toBeNull();
   });
 
-  it("offers a seven-day TTL option", () => {
+  it("offers a seven-day session validity option", () => {
     expect(LIVE_LOCATION_TTL_OPTIONS).toContain(10080);
   });
 });
+

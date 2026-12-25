@@ -130,7 +130,7 @@ import {
   createLiveShare,
   fetchLiveShare,
   fetchLiveShares,
-  findActiveIncomingShare,
+  findLiveIncomingShare,
   pushLivePoint,
   type LiveDevice,
 } from "../lib/liveLocation.ts";
@@ -815,7 +815,7 @@ export function ChatView({
     refetchInterval: 30_000,
   });
   const incomingLiveShare = useMemo(
-    () => findActiveIncomingShare(liveSharesQuery.data ?? [], liveParticipantIds),
+    () => findLiveIncomingShare(liveSharesQuery.data ?? [], liveParticipantIds),
     [liveSharesQuery.data, liveParticipantIds],
   );
 

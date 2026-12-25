@@ -25,8 +25,9 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** 시간당 WorkManager 위치 폴링. 상시 알림을 만들지 않는다. */
+/** 앱 포그라운드 진입 시 즉시 1회 + 시간당 위치 폴링. 상시 알림을 만들지 않는다. */
 public final class LocationPollWorker extends Worker {
+    public static final String KEY_FOREGROUND = "foreground";
     private static final long LOCATION_TIMEOUT_SECONDS = 20L;
     private static final long RECENT_FIX_MS = 2 * 60 * 60 * 1000L;
 
@@ -38,7 +39,9 @@ public final class LocationPollWorker extends Worker {
     @Override
     public Result doWork() {
         Context context = getApplicationContext();
-        if (!hasBackgroundLocation(context)) return Result.success();
+        boolean foreground = getInputData().getBoolean(KEY_FOREGROUND, false);
+        if (!hasLocationPermission(context)) return Result.success();
+        if (!foreground && !hasBackgroundLocation(context)) return Result.success();
 
         NativeAuthClient auth = new NativeAuthClient(context);
         NativeSession session = auth.currentSession();
@@ -56,15 +59,19 @@ public final class LocationPollWorker extends Worker {
         }
     }
 
+    private boolean hasLocationPermission(Context context) {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+            || ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private boolean hasBackgroundLocation(Context context) {
-        boolean foreground =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED
-                || ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                ) == PackageManager.PERMISSION_GRANTED;
-        if (!foreground) return false;
+        if (!hasLocationPermission(context)) return false;
         if (Build.VERSION.SDK_INT >= 29) {
             return ContextCompat.checkSelfPermission(
                 context,

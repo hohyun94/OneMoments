@@ -81,9 +81,8 @@
 
 ## Android 백그라운드 갱신
 
-- 네이티브 앱은 WorkManager 로 앱 실행 직후 1회, 이후 약 1시간 간격으로 위치를 전송한다.
-- 영구 Foreground Service/위치 알림은 사용하지 않는다. `ACCESS_BACKGROUND_LOCATION` 이
-  없으면 지도 화면이 열려 있을 때만 갱신된다.
+- 네이티브 앱은 포그라운드로 올라올 때마다 WorkManager 로 즉시 1회, 이후 약 1시간 간격으로 위치를 전송한다.
+- 영구 Foreground Service/위치 알림은 사용하지 않는다. 1시간 주기 전송은 `ACCESS_BACKGROUND_LOCATION`(“항상 허용”)이 있어야 하며, 없으면 앱이 포그라운드일 때만 전송된다.
 - 통화/메시지 알림은 백그라운드 수신을 위해 유지한다. 위치 알림만 제거되어 있다.
 
 ## 데이터 정리

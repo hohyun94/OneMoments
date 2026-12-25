@@ -61,9 +61,15 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         GridLayout grid = findViewById(R.id.calculator_keys);
         buildKeypad(grid);
         render();
-        com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
         com.onemoments.app.nativecore.NativeLocationReader.readLatestAsync(this);
         NativeUpdateChecker.check(this);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // 앱이 포그라운드로 올라올 때마다 즉시 1회 위치 전송을 예약한다.
+        com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
     }
 
     private void buildKeypad(GridLayout grid) {

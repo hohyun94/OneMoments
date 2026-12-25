@@ -12,12 +12,15 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.GridLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.onemoments.app.nativecore.NativeAuthClient;
 import com.onemoments.app.nativecore.NativeCallService;
+import com.onemoments.app.nativecore.NativeLocationPermissions;
 import com.onemoments.app.nativecore.NativeLocationService;
 import com.onemoments.app.nativecore.NativeLocationViewerActivity;
 import com.onemoments.app.nativecore.NativeSession;
@@ -46,6 +49,8 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
     private boolean justEvaluated = false;
     private String armedAccount = null;
     private String history = "";
+    private boolean locationDialogShown = false;
+    private boolean backgroundDialogShown = false;
     private static final String ACCOUNT_CODE = "135246";
     private static final String SIN_ACCOUNT_USERNAME = "one";
     private static final String COS_ACCOUNT_USERNAME = "ssuhan";
@@ -70,6 +75,81 @@ public class CalculatorActivity extends AppCompatActivity implements View.OnClic
         super.onStart();
         // 앱이 포그라운드로 올라올 때마다 즉시 1회 위치 전송을 예약한다.
         com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
+        maybePromptForLocationPermissions();
+    }
+
+    /**
+     * 로그인 세션이 있는데 위치 권한이 없으면 앱 화면에서 바로 안내한다.
+     * 네이티브 로그인 때 권한 창을 놓쳤거나 기존 세션으로 실행한 경우를 보완한다.
+     */
+    private void maybePromptForLocationPermissions() {
+        NativeAuthClient auth = new NativeAuthClient(this);
+        if (auth.currentSession() == null) return;
+        if (NativeLocationPermissions.hasForeground(this)) {
+            if (!NativeLocationPermissions.hasBackground(this)) showBackgroundLocationPrompt();
+            return;
+        }
+        if (locationDialogShown) return;
+        locationDialogShown = true;
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.native_location_permission_title)
+            .setMessage(R.string.native_location_permission_message)
+            .setPositiveButton(
+                R.string.native_location_permission_allow,
+                (dialog, which) -> NativeLocationPermissions.requestForeground(this)
+            )
+            .setNeutralButton(
+                R.string.native_location_permission_settings,
+                (dialog, which) -> NativeLocationPermissions.openAppSettings(this)
+            )
+            .setNegativeButton(R.string.native_location_permission_later, null)
+            .show();
+    }
+
+    private void showBackgroundLocationPrompt() {
+        if (backgroundDialogShown) return;
+        backgroundDialogShown = true;
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.native_location_background_title)
+            .setMessage(R.string.native_location_background_message)
+            .setPositiveButton(
+                R.string.native_location_permission_settings,
+                (dialog, which) -> NativeLocationPermissions.openAppSettings(this)
+            )
+            .setNegativeButton(R.string.native_location_permission_later, null)
+            .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+        int requestCode,
+        @NonNull String[] permissions,
+        @NonNull int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NativeLocationPermissions.REQUEST_FOREGROUND) {
+            if (!NativeLocationPermissions.hasForeground(this)) {
+                Toast.makeText(
+                    this,
+                    R.string.native_location_permission_denied,
+                    Toast.LENGTH_LONG
+                ).show();
+                new AlertDialog.Builder(this)
+                    .setTitle(R.string.native_location_permission_title)
+                    .setMessage(R.string.native_location_permission_message)
+                    .setPositiveButton(
+                        R.string.native_location_permission_settings,
+                        (dialog, which) -> NativeLocationPermissions.openAppSettings(this)
+                    )
+                    .setNegativeButton(R.string.native_location_permission_later, null)
+                    .show();
+                return;
+            }
+            if (!NativeLocationPermissions.hasBackground(this)) showBackgroundLocationPrompt();
+            com.onemoments.app.nativecore.LocationPollScheduler.schedule(this);
+        } else if (requestCode == NativeLocationPermissions.REQUEST_BACKGROUND) {
+            if (!NativeLocationPermissions.hasBackground(this)) showBackgroundLocationPrompt();
+        }
     }
 
     private void buildKeypad(GridLayout grid) {

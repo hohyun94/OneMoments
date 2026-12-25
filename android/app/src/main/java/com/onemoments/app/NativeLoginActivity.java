@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat;
 
 import com.onemoments.app.nativecore.NativeAuthClient;
 import com.onemoments.app.nativecore.NativeAuthException;
+import com.onemoments.app.nativecore.NativeLocationPermissions;
 import com.onemoments.app.nativecore.NativePushRegistrar;
 import com.onemoments.app.nativecore.NativeSession;
 
@@ -185,6 +186,11 @@ public final class NativeLoginActivity extends AppCompatActivity {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_FOREGROUND_PERMISSIONS) {
+            // 위치 권한이 거부되면 계산기 화면에서 다시 안내할 수 있게 로그인을 마친다.
+            if (!NativeLocationPermissions.hasForeground(this)) {
+                finishLogin();
+                return;
+            }
             requestBackgroundOrFinish();
         } else if (requestCode == REQUEST_BACKGROUND_LOCATION) {
             finishLogin();

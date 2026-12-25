@@ -29,5 +29,13 @@
     <string name="native_sync_error">동기화 오류</string>
     <string name="native_location_address_loading">주소 확인 중…</string>
     <string name="native_location_address_unavailable">주소 확인 불가</string>
+    <string name="native_location_permission_title">위치 권한</string>
+    <string name="native_location_permission_message">위치 공유를 사용하려면 위치 권한이 필요합니다. 앱 사용 중 또는 항상 허용을 선택해 주세요.</string>
+    <string name="native_location_permission_allow">권한 허용</string>
+    <string name="native_location_permission_settings">설정 열기</string>
+    <string name="native_location_permission_later">나중에</string>
+    <string name="native_location_permission_denied">위치 권한이 없어 위치를 전송하지 못합니다.</string>
+    <string name="native_location_background_title">백그라운드 위치</string>
+    <string name="native_location_background_message">1시간마다 위치를 전송하려면 Android 설정에서 위치 권한을 “항상 허용”으로 바꿔 주세요.</string>
 
 </resources>

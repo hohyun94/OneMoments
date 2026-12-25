@@ -38,6 +38,22 @@ export async function bootstrapAndroidRelease() {
   };
 
   const manifestPath = path.join(dir, "latest.json");
+  const releaseManifestPath = path.join(dir, "release.json");
+  const readLocalManifest = async (filePath) => {
+    try {
+      const parsed = JSON.parse(await readFile(filePath, "utf8"));
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const writeManifests = async (manifest) => {
+    const text = `${JSON.stringify(manifest, null, 2)}\n`;
+    // 새 서버가 우선 읽는 release.json 을 먼저 쓴다. 구 컨테이너가 latest.json 을
+    // 낮은 버전으로 덮어써도 release.json 은 건드리지 않는다.
+    await writeFile(releaseManifestPath, text, "utf8");
+    await writeFile(manifestPath, text, "utf8").catch(() => undefined);
+  };
   try {
     await mkdir(dir, { recursive: true });
     await recordStatus({ ok: false, phase: "starting", manifestUrl });
@@ -55,9 +71,16 @@ export async function bootstrapAndroidRelease() {
       throw new Error("invalid Android release manifest");
     }
     const apkPath = path.join(dir, manifest.file);
-    const localManifest = await readFile(manifestPath, "utf8")
-      .then((text) => JSON.parse(text))
-      .catch(() => null);
+    const localManifest = (
+      await Promise.all([releaseManifestPath, manifestPath].map(readLocalManifest))
+    )
+      .filter(
+        (candidate) =>
+          candidate &&
+          typeof candidate.versionCode === "number" &&
+          typeof candidate.file === "string",
+      )
+      .sort((a, b) => b.versionCode - a.versionCode)[0] ?? null;
     const localVersionCode =
       typeof localManifest?.versionCode === "number" ? localManifest.versionCode : null;
     const localFile =
@@ -73,6 +96,7 @@ export async function bootstrapAndroidRelease() {
       localFile &&
       (await exists(path.join(dir, localFile)))
     ) {
+      await writeManifests(localManifest);
       await recordStatus({
         ok: true,
         versionCode: localVersionCode,
@@ -90,6 +114,7 @@ export async function bootstrapAndroidRelease() {
       localManifest?.versionCode === manifest.versionCode &&
       (await exists(apkPath))
     ) {
+      await writeManifests(localManifest);
       await recordStatus({
         ok: true,
         versionCode: manifest.versionCode,
@@ -134,7 +159,7 @@ export async function bootstrapAndroidRelease() {
     const tempPath = `${apkPath}.part`;
     await writeFile(tempPath, bytes);
     await rename(tempPath, apkPath);
-    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    await writeManifests(manifest);
     console.log(`[android-release] ready ${manifest.file}`);
     await recordStatus({
       ok: true,

@@ -7,7 +7,7 @@
 //
 // - 버전을 생략하면 android/version.properties(versionCode/versionName)를 읽는다.
 // - 배포 디렉터리(기본: ANDROID_APK_DIR 또는 ./data/android)에 APK 를 복사하고
-//   서버가 읽는 latest.json(버전·크기·SHA-256)을 갱신한 뒤 이전 APK 는 정리한다.
+//   서버가 읽는 release.json + latest.json(버전·크기·SHA-256)을 갱신한 뒤 이전 APK 는 정리한다.
 // - 서버는 `GET /api/android/latest`(메타데이터) · `GET /api/android/latest.apk`(다운로드)로 노출한다.
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -98,11 +98,10 @@ async function main() {
     publishedAt: new Date().toISOString(),
     ...(flags.notes ? { notes: flags.notes } : {}),
   };
-  await writeFile(
-    path.join(releaseDir, "latest.json"),
-    `${JSON.stringify(manifest, null, 2)}\n`,
-    "utf8",
-  );
+  const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+  await writeFile(path.join(releaseDir, "release.json"), manifestText, "utf8");
+  // 구버전 서버/도구와의 호환용. 새 서버는 release.json 을 우선한다.
+  await writeFile(path.join(releaseDir, "latest.json"), manifestText, "utf8");
 
   // 이전 APK 는 정리한다(사이드로드는 항상 최신 링크만 쓴다).
   for (const entry of await readdir(releaseDir)) {

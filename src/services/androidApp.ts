@@ -3,8 +3,14 @@ import path from "node:path";
 
 import { z } from "zod";
 
-/** 배포 디렉터리의 매니페스트 파일명. `scripts/android-apk-publish.mjs` 가 갱신한다. */
-export const ANDROID_RELEASE_MANIFEST = "latest.json";
+/**
+ * 배포 디렉터리의 릴리스 매니페스트 후보.
+ *
+ * 롤링 배포 중 이전 컨테이너가 같은 볼륨의 `latest.json` 을 낮은 버전으로
+ * 덮어쓸 수 있으므로, 새 서버는 별도 `release.json` 을 함께 읽고 더 높은
+ * versionCode 를 선택한다. 기존 배포와의 호환을 위해 `latest.json` 도 읽는다.
+ */
+export const ANDROID_RELEASE_MANIFESTS = ["release.json", "latest.json"] as const;
 
 // 경로 탈출 방지: 파일명은 배포 디렉터리 안의 단일 `.apk` 파일 이름만 허용한다.
 const apkFileNameSchema = z
@@ -34,25 +40,33 @@ export interface AndroidRelease {
 }
 
 /**
- * 배포 디렉터리의 `latest.json` 을 읽어 최신 APK 릴리스 정보를 반환한다.
+ * 배포 디렉터리의 매니페스트를 읽어 최신 APK 릴리스 정보를 반환한다.
  *
+ * - `release.json` 과 `latest.json` 을 모두 읽고 versionCode 가 가장 높은 것을 고른다.
  * - 매니페스트가 없거나, 형식이 잘못됐거나, APK 파일이 없으면 `null`(아직 배포 전).
  * - `file` 은 basename + `.apk` 만 허용하므로 디렉터리 밖 파일을 노출하지 않는다.
  */
 export async function readAndroidRelease(dir: string): Promise<AndroidRelease | null> {
-  try {
-    const raw = JSON.parse(
-      await readFile(path.join(dir, ANDROID_RELEASE_MANIFEST), "utf8"),
-    ) as unknown;
-    const parsed = releaseManifestSchema.safeParse(raw);
-    if (!parsed.success) return null;
-    if (path.basename(parsed.data.file) !== parsed.data.file) return null;
-    const info = await stat(path.join(dir, parsed.data.file));
-    if (!info.isFile()) return null;
-    return { ...parsed.data, sizeBytes: info.size };
-  } catch {
-    return null;
-  }
+  const releases = await Promise.all(
+    ANDROID_RELEASE_MANIFESTS.map(async (manifestName) => {
+      try {
+        const raw = JSON.parse(
+          await readFile(path.join(dir, manifestName), "utf8"),
+        ) as unknown;
+        const parsed = releaseManifestSchema.safeParse(raw);
+        if (!parsed.success) return null;
+        if (path.basename(parsed.data.file) !== parsed.data.file) return null;
+        const info = await stat(path.join(dir, parsed.data.file));
+        if (!info.isFile()) return null;
+        return { ...parsed.data, sizeBytes: info.size };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  const found = releases.filter((release): release is AndroidRelease => release !== null);
+  found.sort((a, b) => b.versionCode - a.versionCode);
+  return found[0] ?? null;
 }
 
 /** 운영 컨테이너의 APK 자동 다운로드 상태 파일명(선택). */

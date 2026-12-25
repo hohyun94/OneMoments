@@ -26,8 +26,8 @@ beforeEach(async () => {
   }
 });
 
-async function writeManifest(manifest: unknown): Promise<void> {
-  await writeFile(path.join(apkDir, "latest.json"), JSON.stringify(manifest));
+async function writeManifest(manifest: unknown, name = "latest.json"): Promise<void> {
+  await writeFile(path.join(apkDir, name), JSON.stringify(manifest));
 }
 
 describe("android sideload release", () => {
@@ -82,6 +82,39 @@ describe("android sideload release", () => {
     expect(received.equals(bytes)).toBe(true);
     // 서버가 실제로 내보낸 바이트가 매니페스트의 해시와 일치한다.
     expect(createHash("sha256").update(received).digest("hex")).toBe(sha256);
+  });
+
+  it("prefers the newer release.json over a stale latest.json", async () => {
+    const oldBytes = Buffer.from("old-apk", "utf8");
+    const newBytes = Buffer.from("new-apk", "utf8");
+    const oldSha = createHash("sha256").update(oldBytes).digest("hex");
+    const newSha = createHash("sha256").update(newBytes).digest("hex");
+    await writeFile(path.join(apkDir, "onemoments-1.0-1.apk"), oldBytes);
+    await writeFile(path.join(apkDir, "onemoments-1.1-2.apk"), newBytes);
+    await writeManifest({
+      versionCode: 1,
+      versionName: "1.0",
+      file: "onemoments-1.0-1.apk",
+      sha256: oldSha,
+    });
+    await writeManifest(
+      {
+        versionCode: 2,
+        versionName: "1.1",
+        file: "onemoments-1.1-2.apk",
+        sha256: newSha,
+      },
+      "release.json",
+    );
+
+    const latest = await fetch(`${ctx.baseUrl}/api/android/latest`);
+    const body = (await latest.json()) as { latest: { versionCode: number; sha256: string } };
+    expect(body.latest.versionCode).toBe(2);
+    expect(body.latest.sha256).toBe(newSha);
+
+    const download = await fetch(`${ctx.baseUrl}/api/android/latest.apk`);
+    expect(download.headers.get("x-android-sha256")).toBe(newSha);
+    expect(Buffer.from(await download.arrayBuffer()).equals(newBytes)).toBe(true);
   });
 
   it("reports bootstrap state publicly but protects manual sync", async () => {

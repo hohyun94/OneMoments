@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { Alert, Avatar, Button, Card, Input, Label, Spinner, cn } from "../components/ui.tsx";
+import { StaticMapPreview } from "../components/StaticMapPreview.tsx";
 import { useI18n } from "../i18n.tsx";
 import { useSession } from "../session.tsx";
 import { api } from "../lib/api.ts";
@@ -54,7 +55,7 @@ function formatRemaining(expiresAt: string, locale: string): string {
 
 export function LiveLocationPage() {
   const { t, locale } = useI18n();
-  const { session, identity } = useSession();
+  const { session, identity, mapTileUrl } = useSession();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -512,6 +513,13 @@ export function LiveLocationPage() {
 
               {decrypted ? (
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                  <StaticMapPreview
+                    lat={decrypted.lat}
+                    lng={decrypted.lng}
+                    tileUrl={mapTileUrl}
+                    href={locationMapLink(decrypted)}
+                    className="mb-3"
+                  />
                   <div className="flex items-start gap-2">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent-700" aria-hidden />
                     <div className="min-w-0">

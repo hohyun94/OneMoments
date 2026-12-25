@@ -30,7 +30,7 @@ import java.util.Map;
 public class OneMomentsMessagingService extends FirebaseMessagingService {
     private static final String CALL_CHANNEL_ID = "onemoments_call";
     private static final int CALL_NOTIFICATION_ID = 7101;
-    private static final String MESSAGE_CHANNEL_ID = "onemoments_messages";
+    private static final String MESSAGE_CHANNEL_ID = "onemoments_messages_quiet";
     private static final int MESSAGE_NOTIFICATION_ID = 7102;
 
     @Override
@@ -58,7 +58,7 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
         String tag = data.getOrDefault("tag", "onemoments-message-" + conversationId);
         // 위장 앱: 알림에도 제품명을 노출하지 않는다.
         String title = getString(R.string.native_message_title);
-        String body = "새 메시지가 도착했습니다.";
+        String body = getString(R.string.native_message_body);
 
         ensureMessageChannel();
 
@@ -76,7 +76,11 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setContentTitle(title)
                 .setContentText(body)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setDefaults(0)
+                .setSound(null)
+                .setVibrate(null)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent);
@@ -91,9 +95,19 @@ public class OneMomentsMessagingService extends FirebaseMessagingService {
     private void ensureMessageChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager == null || manager.getNotificationChannel(MESSAGE_CHANNEL_ID) != null) return;
+        if (manager == null) return;
+        // 이전 기본 중요도 채널이 남아 있으면 정리하고, 새 조용한 채널을 만든다.
+        if (manager.getNotificationChannel("onemoments_messages") != null) {
+            manager.deleteNotificationChannel("onemoments_messages");
+        }
+        if (manager.getNotificationChannel(MESSAGE_CHANNEL_ID) != null) return;
         NotificationChannel channel =
-            new NotificationChannel(MESSAGE_CHANNEL_ID, "메시지", NotificationManager.IMPORTANCE_DEFAULT);
+            new NotificationChannel(MESSAGE_CHANNEL_ID, "메시지", NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("조용한 새 메시지 알림");
+        channel.setSound(null, null);
+        channel.enableVibration(false);
+        channel.setShowBadge(false);
+        channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_SECRET);
         manager.createNotificationChannel(channel);
     }
 

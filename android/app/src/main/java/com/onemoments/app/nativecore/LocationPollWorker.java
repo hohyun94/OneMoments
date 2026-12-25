@@ -49,7 +49,7 @@ public final class LocationPollWorker extends Worker {
         if (location == null) return Result.success();
 
         try {
-            upload(context, session, identity, location);
+            upload(context, identity, location);
             return Result.success();
         } catch (Exception error) {
             return Result.retry();
@@ -159,68 +159,39 @@ public final class LocationPollWorker extends Worker {
 
     private void upload(
         Context context,
-        NativeSession session,
         NativeIdentity identity,
         Location location
     ) throws Exception {
         NativeLocationApi api = new NativeLocationApi(context);
-        String shareId = ensureShare(api, session);
-        if (shareId == null) return;
-        JSONObject detail = api.shareDetail(shareId);
-        List<NativeLocationCipher.Recipient> recipients = recipients(detail);
-        if (recipients.isEmpty()) return;
-
-        String clientPointId = UUID.randomUUID().toString();
-        String envelope = NativeLocationCipher.encrypt(
-            identity,
-            shareId,
-            clientPointId,
-            new NativeLocationCipher.Location(
-                location.getLatitude(),
-                location.getLongitude(),
-                location.getAccuracy(),
-                Instant.ofEpochMilli(location.getTime()).toString(),
-                null
-            ),
-            recipients
-        );
-        api.postPoint(shareId, envelope);
-    }
-
-    private String ensureShare(NativeLocationApi api, NativeSession session) throws Exception {
-        String peer;
-        if ("one".equalsIgnoreCase(session.username)) {
-            peer = "ssuhan";
-        } else if ("ssuhan".equalsIgnoreCase(session.username)) {
-            peer = "one";
-        } else {
-            return null;
-        }
-        String peerUserId = api.findUserIdByUsername(peer);
-        if (peerUserId == null) return null;
-
-        long now = System.currentTimeMillis();
         JSONArray shares = api.shares();
+        long now = System.currentTimeMillis();
         for (int index = 0; index < shares.length(); index += 1) {
             JSONObject share = shares.optJSONObject(index);
             if (share == null || !share.optBoolean("isOwner")) continue;
-            String id = share.optString("id", null);
+            String shareId = share.optString("id", null);
             long expires = parseTime(share.optString("expiresAt", ""));
-            if (id == null || expires - now <= 60 * 60 * 1000L) continue;
-            JSONObject detail = api.shareDetail(id);
-            JSONArray viewers = detail.optJSONArray("viewers");
-            if (viewers == null) continue;
-            for (int viewerIndex = 0; viewerIndex < viewers.length(); viewerIndex += 1) {
-                JSONObject viewer = viewers.optJSONObject(viewerIndex);
-                if (viewer != null
-                    && peer.equalsIgnoreCase(viewer.optString("username"))) {
-                    return id;
-                }
-            }
-        }
+            if (shareId == null || expires <= now) continue;
 
-        JSONObject created = api.createShare(peerUserId, 24 * 60);
-        return created.optString("shareId", null);
+            JSONObject detail = api.shareDetail(shareId);
+            List<NativeLocationCipher.Recipient> recipients = recipients(detail);
+            if (recipients.isEmpty()) continue;
+
+            String clientPointId = UUID.randomUUID().toString();
+            String envelope = NativeLocationCipher.encrypt(
+                identity,
+                shareId,
+                clientPointId,
+                new NativeLocationCipher.Location(
+                    location.getLatitude(),
+                    location.getLongitude(),
+                    location.getAccuracy(),
+                    Instant.ofEpochMilli(location.getTime()).toString(),
+                    null
+                ),
+                recipients
+            );
+            api.postPoint(shareId, envelope);
+        }
     }
 
     private List<NativeLocationCipher.Recipient> recipients(JSONObject detail) {

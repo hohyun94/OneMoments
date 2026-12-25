@@ -29,14 +29,13 @@ import java.util.concurrent.Executors;
 /**
  * 온디맨드 네이티브 위치 동기화 서비스.
  *
- * 로그인 세션과 one/ssuhan 연락처를 사용해 공유를 생성/재사용하고,
+ * 로그인 세션의 사용자가 만든 활성 위치 공유를 재사용하고,
  * 위치를 v1 E2E 봉투로 암호화해 전송한다. 상시 Foreground Service가 아니라
  * 지도 화면이 열려 있는 동안만 실행되며 알림을 만들지 않는다.
  */
 public final class NativeLocationService extends Service implements LocationListener {
     private static final long PUSH_INTERVAL_MS = 30_000L;
-    private static final long RENEW_BEFORE_MS = 60 * 60 * 1000L;
-    private static final int SHARE_TTL_MINUTES = 24 * 60;
+    private static final long SHARE_RENEW_BEFORE_MS = 60 * 60 * 1000L;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private LocationManager locationManager;
@@ -165,7 +164,7 @@ public final class NativeLocationService extends Service implements LocationList
 
         executor.execute(() -> {
             try {
-                String activeShareId = ensureShare();
+                String activeShareId = ensureShare(api);
                 if (activeShareId == null) return;
                 JSONObject detail = api.shareDetail(activeShareId);
                 List<NativeLocationCipher.Recipient> recipients = recipients(detail);
@@ -194,54 +193,23 @@ public final class NativeLocationService extends Service implements LocationList
         });
     }
 
-    private String ensureShare() throws Exception {
+    private String ensureShare(NativeLocationApi api) throws Exception {
         long now = System.currentTimeMillis();
-        if (shareId != null && shareExpiresAt - now > RENEW_BEFORE_MS) {
+        if (shareId != null && shareExpiresAt - now > SHARE_RENEW_BEFORE_MS) {
             return shareId;
         }
-        String peerUsername;
-        if ("one".equalsIgnoreCase(session.username)) {
-            peerUsername = "ssuhan";
-        } else if ("ssuhan".equalsIgnoreCase(session.username)) {
-            peerUsername = "one";
-        } else {
-            return null;
-        }
-        String peerUserId = api.findUserIdByUsername(peerUsername);
-        if (peerUserId == null) return null;
-
         JSONArray shares = api.shares();
         for (int index = 0; index < shares.length(); index += 1) {
             JSONObject share = shares.optJSONObject(index);
             if (share == null || !share.optBoolean("isOwner")) continue;
             String id = share.optString("id", null);
             long expires = parseTime(share.optString("expiresAt", ""));
-            if (id == null || expires - now <= RENEW_BEFORE_MS) continue;
-            JSONObject detail = api.shareDetail(id);
-            JSONArray viewers = detail.optJSONArray("viewers");
-            boolean hasPeer = false;
-            if (viewers != null) {
-                for (int viewerIndex = 0; viewerIndex < viewers.length(); viewerIndex += 1) {
-                    JSONObject viewer = viewers.optJSONObject(viewerIndex);
-                    if (viewer != null
-                        && peerUsername.equalsIgnoreCase(viewer.optString("username"))) {
-                        hasPeer = true;
-                        break;
-                    }
-                }
-            }
-            if (hasPeer) {
-                shareId = id;
-                shareExpiresAt = expires;
-                return id;
-            }
+            if (id == null || expires <= now) continue;
+            shareId = id;
+            shareExpiresAt = expires;
+            return id;
         }
-
-        JSONObject created = api.createShare(peerUserId, SHARE_TTL_MINUTES);
-        String id = created.getString("shareId");
-        shareId = id;
-        shareExpiresAt = parseTime(created.optString("expiresAt", ""));
-        return id;
+        return null;
     }
 
 

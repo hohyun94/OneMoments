@@ -84,6 +84,45 @@ describe("android sideload release", () => {
     expect(createHash("sha256").update(received).digest("hex")).toBe(sha256);
   });
 
+  it("reports bootstrap state publicly but protects manual sync", async () => {
+    const bytes = Buffer.from("fake-apk-for-status", "utf8");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const file = "onemoments-1.1-2.apk";
+    await writeFile(path.join(apkDir, file), bytes);
+    await writeManifest({
+      versionCode: 2,
+      versionName: "1.1",
+      file,
+      sha256,
+    });
+
+    const status = await fetch(`${ctx.baseUrl}/api/android/status`);
+    expect(status.status).toBe(200);
+    expect(status.headers.get("cache-control")).toBe("no-store");
+    const body = (await status.json()) as {
+      status: unknown;
+      release: { versionCode: number; file: string } | null;
+      bootstrapEnabled: boolean;
+    };
+    expect(body.release).toEqual({
+      versionCode: 2,
+      versionName: "1.1",
+      file,
+      sha256,
+      sizeBytes: bytes.length,
+    });
+    expect(typeof body.bootstrapEnabled).toBe("boolean");
+
+    const anonymousSync = await fetch(`${ctx.baseUrl}/api/android/sync`, { method: "POST" });
+    expect(anonymousSync.status).toBe(401);
+
+    const forgedSync = await fetch(`${ctx.baseUrl}/api/android/sync`, {
+      method: "POST",
+      headers: { authorization: "Bearer wrong-token" },
+    });
+    expect(forgedSync.status).toBe(401);
+  });
+
   it("ignores manifests that point outside the release directory", async () => {
     const outside = path.join(path.dirname(apkDir), `outside-${Date.now()}.apk`);
     await writeFile(outside, "secret-not-an-apk");

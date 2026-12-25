@@ -18,7 +18,8 @@ import {
  *   메시지/키는 로그인 세션 뒤에만 있다.
  * - `GET /latest` — 앱 내 업데이트 확인용 메타데이터(버전·크기·SHA-256·다운로드 경로).
  * - `GET /latest.apk` — APK 스트리밍(Content-Disposition 첨부).
- * - `GET /status`, `POST /sync` — 운영자용 bootstrap 상태/수동 동기화(metrics 토큰 필요).
+ * - `GET /status` — 공개 진단(부트스트랩 상태·실제 릴리스·활성화 여부).
+ * - `POST /sync` — 운영자용 수동 동기화(metrics 토큰 필요).
  */
 export function createAndroidReleaseRouter(config: Config): Router {
   const router = Router();
